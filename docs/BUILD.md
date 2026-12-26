@@ -200,12 +200,12 @@ O pacote/instalador gerado serve de referência local e para o smoke test (`npm 
 
 ### Migração de dados do TomaPC 1.3.0
 
-O Banana Ani não lê automaticamente a pasta antiga. O roteiro completo (fechar o app antigo, backup, copiar banco/sessão/preferências, ajustar servidor antigo e só então desinstalar o antigo) está no [README](../README.md#migração-do-tomapc-130). Pontos técnicos:
+O Banana Ani não lê automaticamente a pasta antiga. O roteiro completo (fechar o app antigo, backup, copiar banco/preferências, ajustar servidor antigo, entrar novamente e só então desinstalar o antigo) está no [README](../README.md#migração-do-tomapc-130). Pontos técnicos:
 
 - `%APPDATA%\Tomato PC\tomato.db` → `%APPDATA%\Banana Ani\banana-ani.db` (e `-wal`/`-shm` → `banana-ani.db-wal`/`banana-ani.db-shm`, se existirem). Em instalações novas da 1.3.0, a origem pode ser `%APPDATA%\TomaPC`.
-- Copiar também `session.json`, `Local Storage` e `Preferences`; `manga-pages` é opcional.
-- O banco tem 15 tabelas; `settings` é um JSON com 18 chaves. A normalização da 1.4.5 troca `accent: "tomato"` por `banana` e o `localStorage` migra as chaves antigas.
-- Se `updateServerUrl` estiver preenchido com um manifesto antigo, limpe-o ou troque por `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`; o campo tem prioridade sobre a URL embutida no build.
+- Copiar também `Preferences`; `manga-pages` é opcional. O `session.json` antigo não restaura o login no app novo (o token criptografado não pôde ser descriptografado após a troca de identidade; o arquivo original fica preservado na pasta antiga), e as chaves antigas de `Local Storage` normalmente não são reaproveitadas porque a interface usa origem local com porta aleatória — refaça o login e reajuste preferências do leitor se necessário.
+- O banco tem 15 tabelas; `settings` é um JSON com 18 chaves. A normalização da 1.4.5 troca `accent: "tomato"` por `banana`; o `localStorage` só migra as chaves antigas se elas estiverem presentes na mesma origem.
+- Se `updateServerUrl` estiver preenchido com um manifesto antigo, limpe-o ou troque por `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`; o campo tem prioridade sobre a URL embutida no build. Na migração real, `updateServerUrl` foi limpo e `accent` ajustado para `banana` antes de abrir o app.
 
 ### Desinstalação
 

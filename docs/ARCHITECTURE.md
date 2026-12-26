@@ -37,9 +37,9 @@ O Banana Ani é um aplicativo **Electron** para Windows 10/11 com três processo
 ### Compatibilidade com o TomaPC 1.3.0 (legado)
 
 - **Backup:** o export usa `app: "Banana Ani"`, `kind: "bananaani-backup"`, `version: 1`. A importação aceita também o cabeçalho legado `app: "TomaPC"`, `kind: "tomapc-backup"`, `version: 1` e devolve dados normalizados no formato novo; cabeçalhos mistos ou desconhecidos são rejeitados com “Este arquivo não é um backup do Banana Ani.”.
-- **`localStorage`:** lê e migra `tomapc.dismissedUpdateVersion` → `bananaani.dismissedUpdateVersion` e `tomapc:mangaReaderPrefs:v1` → `bananaani:mangaReaderPrefs:v1` quando as chaves novas ainda não existem.
+- **`localStorage`:** lê e migra `tomapc.dismissedUpdateVersion` → `bananaani.dismissedUpdateVersion` e `tomapc:mangaReaderPrefs:v1` → `bananaani:mangaReaderPrefs:v1` quando as chaves novas ainda não existem. A interface roda em `http://127.0.0.1:<porta aleatória>`; essas chaves ficam na origem local atual, então a migração só atua quando as chaves estão presentes nessa origem (preferências duráveis ficam no SQLite).
 - **Acento:** instalações antigas com `accent: "tomato"` caem no padrão `banana` por validação em `normalizeSettings`.
-- **Dados/instalação antigos:** o app **não** lê automaticamente `%APPDATA%\Tomato PC` nem `%LOCALAPPDATA%\Programs\TomaPC`. A migração é uma cópia explícita e documentada no README (pasta, banco, sessão e preferências), preservando a instalação antiga intacta.
+- **Dados/instalação antigos:** o app **não** lê automaticamente `%APPDATA%\Tomato PC` nem `%LOCALAPPDATA%\Programs\TomaPC`. A migração é uma cópia explícita e documentada no README (banco, `Preferences`, `manga-pages` e preferências do SQLite), preservando a instalação antiga intacta. O login é refeito no app novo, pois o token criptografado em `session.json` não é portável entre identidades (no teste real, a descriptografia falhou no app novo).
 
 ## 2. Estrutura do projeto
 
