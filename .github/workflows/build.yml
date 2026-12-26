@@ -98,8 +98,9 @@ jobs:
             @{ Label = 'aplicativo CompanyName'; Actual = $appInfo.CompanyName; Expected = 'Banana Ani' }
           )
           foreach ($check in $checks) {
-            if ($check.Actual -ne $check.Expected) {
-              throw "$($check.Label): esperado '$($check.Expected)', obtido '$($check.Actual)'"
+            $actual = "$($check.Actual)".Trim()
+            if ($actual -ne $check.Expected) {
+              throw "$($check.Label): esperado '$($check.Expected)', obtido '$actual'"
             }
           }
           $signature = Get-AuthenticodeSignature -LiteralPath $setupPath
