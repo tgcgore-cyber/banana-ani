@@ -1,0 +1,7 @@
+1
+00:00:00,000 --> 00:59:59,000
+Legenda de teste do Banana Ani
+
+2
+00:00:02,000 --> 00:00:04,500
+Segunda linha de legenda para validar o overlay

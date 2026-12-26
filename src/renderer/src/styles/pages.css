@@ -1,0 +1,2693 @@
+/* ==========================================================================
+   Banana Ani — pages.css
+   Página inicial, catálogo, busca, detalhes do anime, favoritos, histórico,
+   perfil, configurações e mangás.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Cabeçalhos de página
+   -------------------------------------------------------------------------- */
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.page-header > div:first-child {
+  min-width: 0;
+}
+
+.page-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.page-header h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.3vw, 30px);
+  font-weight: 600;
+  letter-spacing: -0.028em;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.page-subtitle {
+  max-width: 620px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.page-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* --------------------------------------------------------------------------
+   Início
+   -------------------------------------------------------------------------- */
+
+.home-page {
+  gap: 24px;
+}
+
+.home-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.home-header-text {
+  min-width: 0;
+}
+
+.home-header h1 {
+  margin: 0;
+  font-size: clamp(24px, 2.3vw, 30px);
+  font-weight: 600;
+  letter-spacing: -0.028em;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.home-header p {
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.home-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-hero-skeleton {
+  display: block;
+  width: 100%;
+  height: clamp(320px, 43vh, 440px);
+  border-radius: var(--radius-xl);
+}
+
+.home-page.home-skeleton {
+  gap: 22px;
+}
+
+.home-alert {
+  display: flex;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.home-alert > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--text-2);
+}
+
+.home-alert > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-alert strong {
+  font-weight: 600;
+}
+
+.home-alert span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* --------------------------------------------------------------------------
+   Catálogo
+   -------------------------------------------------------------------------- */
+
+.catalog-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.catalog-control-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.control-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  width: 108px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.segmented-item:hover {
+  color: var(--text);
+}
+
+.segmented-item.is-active {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.segmented-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.segmented-item.is-active .segmented-count {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.pagination-info {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   Busca
+   -------------------------------------------------------------------------- */
+
+.search-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0 2px;
+}
+
+.search-hero h1 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.6vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  color: var(--text);
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 52px;
+  margin-top: 16px;
+  padding: 0 6px 0 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  transition: border-color 0.16s ease;
+}
+
+.search-box:focus-within {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.search-box-icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 14.5px;
+  color: var(--text);
+  cursor: text;
+}
+
+.search-box input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-box input::placeholder {
+  color: var(--text-3);
+}
+
+.search-box-clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  color: var(--text-3);
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.search-box-clear:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.search-box-submit {
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 16px;
+}
+
+.search-history {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 14px;
+}
+
+.search-history-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.search-suggestions,
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 120px;
+}
+
+.section-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.section-heading-row h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.section-heading-row p {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.search-query-highlight {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.search-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  padding: 8px 11px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+}
+
+.search-tip svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------------------
+   Detalhes do anime
+   -------------------------------------------------------------------------- */
+
+.anime-page {
+  gap: 18px;
+}
+
+.anime-topline {
+  display: flex;
+  margin-bottom: -6px;
+}
+
+.anime-error-top {
+  margin-bottom: 2px;
+}
+
+.anime-hero {
+  position: relative;
+  isolation: isolate;
+  min-height: 380px;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.anime-hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.anime-hero-bg .lazy-img {
+  width: 100%;
+  height: 100%;
+}
+
+.anime-hero-bg .lazy-img img {
+  object-position: center 28%;
+}
+
+.anime-hero-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(90deg, rgba(10, 11, 13, 0.96) 0%, rgba(10, 11, 13, 0.84) 36%, rgba(10, 11, 13, 0.5) 68%, rgba(10, 11, 13, 0.7) 100%),
+    linear-gradient(0deg, rgba(10, 11, 13, 0.96) 0%, rgba(10, 11, 13, 0.3) 36%, transparent 60%);
+}
+
+.anime-hero-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 26px;
+  padding: 28px 30px;
+}
+
+.anime-poster {
+  position: relative;
+  flex-shrink: 0;
+  width: 190px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--surface-2);
+  box-shadow: 0 20px 44px -24px rgba(0, 0, 0, 0.8);
+}
+
+.anime-poster-dub {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}
+
+.anime-hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.anime-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.anime-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.032em;
+  color: #fff;
+  text-wrap: balance;
+}
+
+.anime-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.anime-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.anime-meta svg {
+  color: var(--text-3);
+}
+
+.anime-meta .anime-rating {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.anime-meta .anime-rating svg {
+  color: #e8c56a;
+}
+
+.anime-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.genre-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+  -webkit-app-region: no-drag;
+}
+
+.genre-chip:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.anime-synopsis {
+  max-width: 720px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: rgba(255, 255, 255, 0.78);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.anime-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.anime-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 26px;
+  align-items: start;
+}
+
+.anime-episodes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.episodes-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.episodes-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.episodes-heading h2 svg {
+  color: var(--text-3);
+}
+
+.episodes-heading p {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.season-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.season-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 28px;
+}
+
+.season-picker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.season-picker-label svg {
+  color: var(--text-3);
+}
+
+.season-picker .episodes-order {
+  margin-left: auto;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.season-picker .episodes-order:hover {
+  color: var(--text);
+}
+
+.season-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.season-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: min(100%, 280px);
+  height: 40px;
+  padding: 0 11px 0 8px;
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+  -webkit-app-region: no-drag;
+}
+
+.season-tab:hover {
+  color: var(--text);
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+.season-tab.is-active {
+  color: var(--text);
+  background: rgba(var(--accent-rgb), 0.1);
+  border-color: rgba(var(--accent-rgb), 0.55);
+}
+
+.season-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.season-tab-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  background: rgba(255, 255, 255, 0.06);
+  font-variant-numeric: tabular-nums;
+}
+
+.season-tab.is-active .season-tab-index,
+.season-single .season-tab-index {
+  color: var(--accent-ink);
+  background: var(--accent-strong);
+}
+
+.season-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.season-tab .badge,
+.season-single .badge {
+  flex-shrink: 0;
+  height: 17px;
+  padding: 0 5px;
+  font-size: 9px;
+  border-radius: 3px;
+}
+
+.season-single {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 0 11px 0 8px;
+  border-radius: var(--radius-md);
+  color: var(--text);
+  background: rgba(var(--accent-rgb), 0.08);
+  border: 1px solid rgba(var(--accent-rgb), 0.34);
+}
+
+.season-single-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.episodes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 12px;
+}
+
+.episode-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: inherit;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+  -webkit-app-region: no-drag;
+}
+
+.episode-card:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--surface-2);
+}
+
+.episode-card.is-skeleton {
+  pointer-events: none;
+}
+
+.episode-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.episode-thumb > .lazy-img {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.32s ease;
+}
+
+.episode-card:hover .episode-thumb > .lazy-img {
+  transform: scale(1.035);
+}
+
+.episode-thumb-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, transparent 36%, transparent 56%, rgba(0, 0, 0, 0.68) 100%);
+  pointer-events: none;
+}
+
+.episode-num {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+}
+
+.episode-badges {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+}
+
+.episode-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+}
+
+.episode-duration {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #fff;
+  background: rgba(10, 11, 13, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.episode-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.episode-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.episode-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 12px 11px;
+  min-width: 0;
+}
+
+.episode-card-eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.episode-card.is-watched .episode-card-eyebrow {
+  color: #8ee6b8;
+}
+
+.episode-card-body h3 {
+  margin: 0;
+  width: 100%;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.episode-card.is-watched .episode-thumb > .lazy-img {
+  opacity: 0.78;
+}
+
+.anime-aside {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.info-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.info-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.info-card h3 svg {
+  color: var(--text-3);
+}
+
+.anime-synopsis-full {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+
+.info-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.info-list > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.info-list > div:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.info-list > div:last-child {
+  padding-bottom: 0;
+}
+
+.info-list dt {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.info-list dd {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: right;
+  color: var(--text);
+}
+
+.genre-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.anime-hero-skeleton .anime-hero-inner {
+  align-items: flex-start;
+}
+
+/* --------------------------------------------------------------------------
+   Favoritos
+   -------------------------------------------------------------------------- */
+
+.favorite-item {
+  min-width: 0;
+  transition: opacity 0.16s ease;
+}
+
+.favorite-item.is-removing {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.favorites-page .anime-grid {
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+
+/* --------------------------------------------------------------------------
+   Histórico
+   -------------------------------------------------------------------------- */
+
+.library-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.library-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: min(300px, 100%);
+  height: 36px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--text-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+}
+
+.library-search:focus-within {
+  border-color: var(--border-strong);
+  background: var(--bg-elev);
+}
+
+.library-search > svg {
+  flex-shrink: 0;
+}
+
+.library-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: text;
+}
+
+.library-search input::placeholder {
+  color: var(--text-3);
+}
+
+.library-search button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--text-3);
+}
+
+.library-search button:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.history-card {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.history-card:hover {
+  background: var(--surface-2);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.history-card.is-skeleton {
+  pointer-events: none;
+}
+
+.history-card.is-busy {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.history-thumb {
+  position: relative;
+  flex: 0 0 208px;
+  align-self: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.history-thumb > .lazy-img {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.3s ease;
+}
+
+.history-thumb:hover > .lazy-img {
+  transform: scale(1.035);
+}
+
+.history-thumb-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, transparent 36%, transparent 56%, rgba(0, 0, 0, 0.66) 100%);
+  pointer-events: none;
+}
+
+.history-thumb > .badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 3;
+}
+
+.history-play {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+}
+
+.history-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 3px 3px 3px 0;
+}
+
+.history-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.history-card-head > div:first-child {
+  min-width: 0;
+}
+
+.history-card-head h3 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.history-card-head h3 a {
+  transition: color 0.14s ease;
+}
+
+.history-card-head h3 a:hover {
+  color: #fff;
+}
+
+.history-episode-line {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-status {
+  flex-shrink: 0;
+}
+
+.history-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.history-progress-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.history-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.history-card.is-completed .history-progress-track span {
+  background: var(--success);
+}
+
+.history-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.history-progress-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.history-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+/* --------------------------------------------------------------------------
+   Perfil
+   -------------------------------------------------------------------------- */
+
+.profile-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+}
+
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-identity-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-name-row h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.profile-email {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.profile-bio {
+  margin-top: 3px;
+  max-width: 600px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.profile-hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: inherit;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+  -webkit-app-region: no-drag;
+}
+
+a.stat-card:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: var(--surface-2);
+}
+
+.stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 3px;
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+
+.stat-value {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stat-label {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-3);
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.panel-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.panel-card-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.panel-card-head h3 svg {
+  color: var(--text-3);
+}
+
+.panel-card-head-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.panel-card-text {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.profile-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.profile-link-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 11px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.profile-link-card:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.profile-link-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  background: var(--surface-3);
+}
+
+.profile-link-card > span:last-child {
+  min-width: 0;
+}
+
+.profile-link-card strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.profile-link-card small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.profile-data-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.profile-data-list > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-data-list dt {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.profile-data-list dd {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+  word-break: break-all;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.profile-privacy-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.profile-privacy-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
+.profile-grid .panel-card > .btn {
+  align-self: flex-start;
+}
+
+/* --------------------------------------------------------------------------
+   Configurações
+   -------------------------------------------------------------------------- */
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.settings-card {
+  gap: 12px;
+}
+
+.settings-card-wide {
+  grid-column: 1 / -1;
+}
+
+.settings-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.setting-row:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.setting-row:last-child {
+  padding-bottom: 2px;
+}
+
+.setting-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.setting-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.setting-desc {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.setting-control {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.accent-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.accent-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.accent-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: var(--radius-md);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.accent-option:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.accent-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: transform 0.14s ease;
+}
+
+.accent-swatch svg {
+  stroke-width: 3;
+}
+
+.accent-option:hover .accent-swatch {
+  transform: scale(1.06);
+}
+
+.accent-option.is-active {
+  color: var(--text);
+}
+
+.accent-option.is-active .accent-swatch {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3px #f1f2f4;
+}
+
+.subtitle-settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 20px;
+  align-items: start;
+}
+
+.subtitle-rows {
+  min-width: 0;
+}
+
+.subtitle-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.subtitle-preview-wrap > .setting-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.subtitle-preview-stage {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+  padding: 14px 12px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: #0a0b0d;
+}
+
+.subtitle-preview-bg {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, #1a1f2b 0%, #201a24 55%, #14161c 100%);
+}
+
+.subtitle-preview-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 42%, rgba(0, 0, 0, 0.42) 100%);
+}
+
+.subtitle-preview-line {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  text-align: center;
+  font-weight: 600;
+  line-height: 1.35;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+  transition: background-color 0.16s ease;
+}
+
+.subtitle-preview-line.subtitle-bg-dark {
+  background: rgba(0, 0, 0, 0.64);
+}
+
+.subtitle-preview-line.subtitle-bg-light {
+  background: rgba(255, 255, 255, 0.2);
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.95),
+    0 0 6px rgba(0, 0, 0, 0.75);
+}
+
+.subtitle-preview-line.subtitle-bg-none {
+  background: transparent;
+}
+
+.color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.color-swatch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #101014;
+  transition: transform 0.12s ease;
+}
+
+.color-swatch > span {
+  position: absolute;
+  inset: 0;
+}
+
+.color-swatch svg {
+  position: relative;
+  z-index: 1;
+  stroke-width: 3.2;
+}
+
+.color-swatch:hover {
+  transform: scale(1.06);
+}
+
+.color-swatch.is-active {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3px #f1f2f4;
+}
+
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-radius: var(--radius-md);
+  border-bottom: 1px solid var(--border);
+}
+
+.shortcut-row:last-child {
+  border-bottom: 0;
+}
+
+.shortcut-row.is-recording {
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  border-bottom-color: transparent;
+}
+
+.shortcut-text {
+  min-width: 0;
+}
+
+.shortcut-text strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.shortcut-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.shortcut-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 118px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.keycap.is-empty {
+  color: var(--text-3);
+  font-weight: 400;
+  border-style: dashed;
+}
+
+.keycap.is-recording {
+  color: var(--text);
+  background: var(--surface-3);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.shortcut-clear-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+
+.shortcut-note {
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+}
+
+.shortcut-note strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.settings-version {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.about-reset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-tip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.settings-tip svg {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.settings-page .panel-card .range-control input[type='range'] {
+  width: 140px;
+}
+
+/* --------------------------------------------------------------------------
+   Sincronização do catálogo (aviso de progresso)
+   -------------------------------------------------------------------------- */
+
+.sync-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.sync-banner > .spinner-wrap {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.sync-banner .spinner {
+  border-color: rgba(255, 255, 255, 0.16);
+  border-top-color: var(--text);
+}
+
+.sync-banner > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sync-banner strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sync-banner span {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.sync-banner.is-warn {
+  background: rgba(230, 179, 77, 0.05);
+  border-color: rgba(230, 179, 77, 0.24);
+}
+
+.sync-banner.is-warn .spinner {
+  border-top-color: var(--warning);
+}
+
+/* --------------------------------------------------------------------------
+   Busca — abas de tipo de conteúdo
+   -------------------------------------------------------------------------- */
+
+.search-scope-tabs {
+  align-self: flex-start;
+  margin-top: 12px;
+}
+
+.search-hero .search-scope-tabs + .search-box {
+  margin-top: 12px;
+}
+
+/* --------------------------------------------------------------------------
+   Mangás (catálogo e detalhes)
+   -------------------------------------------------------------------------- */
+
+.manga-header .page-subtitle {
+  max-width: 640px;
+}
+
+.manga-search-box {
+  height: 48px;
+  margin-top: 0;
+}
+
+.manga-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.manga-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 26px;
+  align-items: start;
+}
+
+.manga-layout .anime-aside {
+  top: 4px;
+}
+
+.manga-chapters-card {
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.manga-chapters-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.manga-chapters-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.manga-chapters-head h3 svg {
+  color: var(--text-3);
+}
+
+.manga-chapters-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.manga-chapters-sub {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.manga-chapters-start {
+  flex-shrink: 0;
+}
+
+.manga-chapters-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 560px;
+  padding-right: 4px;
+  overflow-y: auto;
+}
+
+.manga-chapter-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.manga-chapter-item:hover {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: var(--border-strong);
+}
+
+.manga-chapter-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.manga-chapter-index {
+  flex: 0 0 auto;
+  width: 28px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.manga-chapter-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.manga-chapter-info strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manga-chapter-info small {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manga-chapter-read {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  opacity: 0.75;
+  transition:
+    color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.manga-chapter-item:hover .manga-chapter-read {
+  color: var(--accent-soft);
+  opacity: 1;
+}
+
+.manga-chapters-empty {
+  padding: 8px 0 2px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.manga-chapters-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 98, 89, 0.28);
+  border-radius: 8px;
+  background: rgba(255, 98, 89, 0.07);
+}
+
+.manga-chapters-error p {
+  flex: 1;
+  min-width: 200px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #ffb0aa;
+}
+
+/* Leitor de mangá (rota dedicada em tela cheia) */
+
+.manga-reader-page {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  background: #070809;
+  color: var(--text);
+}
+
+.manga-reader-topbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 58px;
+  padding: 0 calc(var(--window-controls-space) + 10px) 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(10, 11, 13, 0.97);
+  -webkit-app-region: drag;
+}
+
+.manga-reader-topbar button,
+.manga-reader-topbar a,
+.manga-reader-topbar select,
+.manga-reader-topbar label {
+  -webkit-app-region: no-drag;
+}
+
+.manga-reader-topbar-left {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.manga-reader-back {
+  flex-shrink: 0;
+}
+
+.manga-reader-topbar-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.manga-reader-topbar-heading span {
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manga-reader-topbar-heading strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manga-reader-topbar-right {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.manga-reader-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  max-width: 240px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-2);
+}
+
+.manga-reader-select svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.manga-reader-select select {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  appearance: none;
+}
+
+.manga-reader-select select option {
+  background: #141518;
+  color: var(--text);
+}
+
+.manga-reader-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manga-reader-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  background: #070809;
+}
+
+.manga-reader-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 70vh;
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.manga-reader-state h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.manga-reader-state p {
+  max-width: 470px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.manga-reader-state-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 4px;
+  border: 1px solid rgba(255, 98, 89, 0.24);
+  border-radius: 50%;
+  background: rgba(255, 98, 89, 0.1);
+  color: var(--danger);
+}
+
+.manga-reader-state-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.manga-reader-main {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 22px 20px 56px;
+}
+
+.manga-reader-banner {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding: 0 4px;
+}
+
+.manga-reader-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.manga-reader-banner h1 {
+  margin: 5px 0 6px;
+  font-size: clamp(20px, 2.4vw, 28px);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.manga-reader-meta {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.manga-reader-hint {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.manga-reader-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.manga-page-frame {
+  position: relative;
+  width: min(100%, 860px);
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 6px;
+  background: #0c0d10;
+}
+
+.manga-page-frame.is-loading,
+.manga-page-frame.is-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: min(72vh, 760px);
+}
+
+.manga-page-frame.is-loading .manga-reader-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.manga-page-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: inherit;
+}
+
+.manga-page-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 20px;
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.manga-page-error svg {
+  color: var(--warning);
+}
+
+.manga-reader-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #0c0d10;
+  -webkit-user-drag: none;
+}
+
+.manga-reader-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 26px;
+  padding: 24px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.manga-reader-end p {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.manga-reader-end p strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.manga-reader-end-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.manga-reader-end-actions .btn {
+  max-width: min(100%, 420px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manga-synopsis {
+  -webkit-line-clamp: 5;
+}
+
+.manga-poster-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}
+
+/* --------------------------------------------------------------------------
+   Ajustes responsivos das páginas
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1240px) {
+  .anime-layout {
+    grid-template-columns: minmax(0, 1fr) 276px;
+  }
+
+  .subtitle-settings-layout {
+    grid-template-columns: minmax(0, 1fr) 244px;
+  }
+}
+
+@media (max-width: 1140px) {
+  .anime-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .anime-aside {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-page .panel-card .range-control input[type='range'] {
+    width: 180px;
+  }
+
+  .manga-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .manga-layout .anime-aside {
+    display: block;
+  }
+}
+
+@media (max-width: 960px) {
+  .manga-reader-topbar {
+    padding-right: calc(var(--window-controls-space) + 6px);
+  }
+
+  .manga-reader-select {
+    max-width: 160px;
+  }
+
+  .manga-reader-nav-label,
+  .manga-reader-hint {
+    display: none;
+  }
+
+  .manga-reader-main {
+    padding: 16px 12px 42px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .hero-content {
+    padding: 26px 24px 28px;
+  }
+
+  .anime-hero-inner {
+    gap: 20px;
+    padding: 22px 20px;
+  }
+
+  .anime-poster {
+    width: 164px;
+  }
+
+  .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .subtitle-settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .subtitle-preview-wrap {
+    max-width: 320px;
+  }
+
+  .history-thumb {
+    flex-basis: 176px;
+  }
+}

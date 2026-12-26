@@ -1,0 +1,1530 @@
+/* ==========================================================================
+   Banana Ani — features.css
+   Estilos das melhorias: atualizações, biblioteca de mangás, leitor
+   (modos/zoom), progresso de anime, filtros de busca e backup/updates.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Sidebar: Atualizações (não usa .nav-item para preservar a navegação base)
+   -------------------------------------------------------------------------- */
+
+.nav-updates-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.nav-updates-item:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.nav-updates-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.nav-updates-item.is-active {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.nav-updates-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.nav-updates-item.is-active .nav-icon {
+  color: var(--text);
+}
+
+.updates-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-ink);
+  background: var(--accent-strong);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.18);
+}
+
+.sidebar.is-collapsed .nav-updates-item {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar.is-collapsed .updates-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  font-size: 9px;
+  border-radius: 4px;
+}
+
+@media (max-width: 900px) {
+  .sidebar .nav-updates-item {
+    justify-content: center;
+    padding: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Home: Continuar lendo, Seus gêneros, Novos capítulos
+   -------------------------------------------------------------------------- */
+
+.manga-continue-row,
+.new-chapters-row {
+  display: flex;
+  gap: 12px;
+  padding: 2px 2px 4px;
+  margin: -2px -2px -4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.manga-continue-row::-webkit-scrollbar,
+.new-chapters-row::-webkit-scrollbar {
+  display: none;
+}
+
+.manga-continue-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 290px;
+  min-width: 0;
+  padding: 10px 36px 10px 10px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  scroll-snap-align: start;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.manga-continue-card:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--surface-2);
+}
+
+.manga-continue-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.manga-continue-cover {
+  position: relative;
+  flex: 0 0 auto;
+  width: 54px;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.manga-continue-cover .lazy-img,
+.chapter-update-cover .lazy-img,
+.update-cover .lazy-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.manga-continue-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.manga-continue-body strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.manga-continue-body span {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.manga-continue-body small {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.manga-continue-progress {
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.manga-continue-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.manga-continue-icon {
+  position: absolute;
+  top: 12px;
+  right: 11px;
+  color: var(--text-3);
+}
+
+.your-genres-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.genre-interest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 6px 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+}
+
+.genre-interest-chip:hover {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.genre-interest-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.genre-interest-chip small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.chapter-update-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 0 0 268px;
+  min-width: 0;
+  padding: 9px 12px 9px 9px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  scroll-snap-align: start;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.chapter-update-card:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--surface-2);
+}
+
+.chapter-update-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chapter-update-cover {
+  position: relative;
+  flex: 0 0 auto;
+  width: 46px;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.chapter-update-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.chapter-update-body strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chapter-update-body span {
+  font-size: 11.5px;
+  color: var(--accent-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chapter-update-body small {
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------------------
+   Anime: progresso no cabeçalho, marcar assistido e relacionados
+   -------------------------------------------------------------------------- */
+
+.anime-meta .anime-progress-meta {
+  color: var(--text-2);
+}
+
+.anime-meta .anime-progress-meta svg {
+  color: var(--success);
+}
+
+.episode-card-wrap {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.episode-card-wrap > .episode-card {
+  flex: 1;
+  width: 100%;
+}
+
+.episode-card-wrap .episode-badges {
+  right: 42px;
+}
+
+.episode-watch-toggle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  color: rgba(255, 255, 255, 0.82);
+  background: rgba(10, 11, 13, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  -webkit-app-region: no-drag;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.episode-watch-toggle:hover {
+  color: #fff;
+  background: rgba(10, 11, 13, 0.92);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.episode-watch-toggle.is-on {
+  color: #0b1a12;
+  background: #8ee6b8;
+  border-color: transparent;
+}
+
+.episode-watch-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.episode-watch-toggle:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.anime-related {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.anime-related .row-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.anime-related .row-sub {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.anime-related-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+  gap: 14px;
+}
+
+/* --------------------------------------------------------------------------
+   Mangá: detalhe (progresso, favorito, busca/ordenação, lidos)
+   -------------------------------------------------------------------------- */
+
+.manga-detail-progress {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+  padding: 7px 10px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgba(var(--accent-rgb), 0.07);
+}
+
+.manga-chapters-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.manga-chapter-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 170px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-3);
+  transition: border-color 0.14s ease;
+}
+
+.manga-chapter-search:focus-within {
+  border-color: rgba(var(--accent-rgb), 0.65);
+  color: var(--text-2);
+}
+
+.manga-chapter-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.manga-chapter-search input::placeholder {
+  color: var(--text-3);
+}
+
+.manga-chapter-sort-btn {
+  flex-shrink: 0;
+}
+
+.manga-chapter-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.manga-chapter-row > .manga-chapter-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.manga-chapter-item.is-read {
+  background: rgba(142, 230, 184, 0.045);
+  border-color: rgba(142, 230, 184, 0.16);
+}
+
+.manga-chapter-item.is-read .manga-chapter-info strong {
+  color: var(--text-2);
+}
+
+.manga-chapter-item.is-read .manga-chapter-read {
+  color: #8ee6b8;
+}
+
+.manga-chapter-read-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 40px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-3);
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.manga-chapter-read-toggle:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.055);
+  border-color: var(--border-strong);
+}
+
+.manga-chapter-read-toggle.is-read {
+  color: #8ee6b8;
+  border-color: rgba(142, 230, 184, 0.28);
+  background: rgba(142, 230, 184, 0.08);
+}
+
+.manga-chapter-read-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.manga-chapter-read-toggle:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* --------------------------------------------------------------------------
+   Leitor de mangá: barra de ferramentas (modos, zoom, páginas, auto-avanço)
+   -------------------------------------------------------------------------- */
+
+.manga-reader-tools {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 8px 10px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: rgba(16, 17, 20, 0.94);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.9);
+}
+
+.manga-reader-mode-group,
+.manga-reader-zoom,
+.manga-reader-page-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.reader-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: transparent;
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.reader-tool-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.reader-tool-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.reader-tool-btn.is-active {
+  color: var(--text);
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+.reader-tool-btn.is-active svg {
+  color: var(--accent-soft);
+}
+
+.reader-tool-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.reader-icon-btn {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+.manga-reader-zoom-value,
+.manga-reader-page-indicator {
+  min-width: 42px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.manga-reader-page-indicator {
+  min-width: 128px;
+}
+
+.manga-reader-auto-btn {
+  border-color: var(--border);
+}
+
+.manga-reader-read-btn.is-read {
+  color: #8ee6b8;
+  border-color: rgba(142, 230, 184, 0.24);
+  background: rgba(142, 230, 184, 0.08);
+}
+
+.manga-reader-pages.mode-single,
+.manga-reader-pages.mode-double {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 10px;
+  scrollbar-width: thin;
+}
+
+.manga-reader-pages.mode-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.manga-reader-pages .manga-page-frame {
+  flex: 0 0 auto;
+  max-width: none;
+  margin: 0;
+}
+
+.manga-reader-pages.mode-single .manga-reader-image,
+.manga-reader-pages.mode-double .manga-reader-image {
+  max-height: calc(100vh - 210px);
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+/* --------------------------------------------------------------------------
+   Busca: filtros combinados e destaque do termo
+   -------------------------------------------------------------------------- */
+
+.search-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.search-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 170px;
+}
+
+.search-filter-field > span {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.search-filter-field .select {
+  min-width: 170px;
+}
+
+.search-hit {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: rgba(var(--accent-rgb), 0.26);
+  color: #fff;
+  font-weight: 600;
+}
+
+.search-query-highlight {
+  color: var(--accent-soft);
+}
+
+/* --------------------------------------------------------------------------
+   Atualizações
+   -------------------------------------------------------------------------- */
+
+.updates-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.updates-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.updates-summary-pill.has-new {
+  color: #fff;
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.16);
+}
+
+.updates-checked-at {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.updates-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 42px 16px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.updates-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 12px;
+}
+
+.update-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.update-cover {
+  position: relative;
+  flex: 0 0 auto;
+  width: 58px;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.update-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.update-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.update-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-head p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.update-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.update-chapter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+  text-align: left;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+}
+
+.update-chapter span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-chapter svg:first-child {
+  color: var(--accent-soft);
+  flex-shrink: 0;
+}
+
+.update-chapter svg:last-child {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.update-chapter:hover {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.09);
+}
+
+.update-chapter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.update-manga-link {
+  align-self: flex-start;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.update-manga-link:hover {
+  color: var(--text);
+}
+
+/* --------------------------------------------------------------------------
+   Aviso global de nova versão e seção do aplicativo em Atualizações
+   -------------------------------------------------------------------------- */
+
+.app-update-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 8px 12px;
+  min-height: 42px;
+  padding: 6px 14px;
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.2), rgba(var(--accent-rgb), 0.07));
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.35);
+  color: var(--text);
+}
+
+.app-update-banner-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent-soft);
+}
+
+.app-update-banner-text {
+  display: flex;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.app-update-banner-text strong {
+  font-weight: 600;
+  color: #fff;
+}
+
+.app-update-banner-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.app-update-banner .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.app-update-banner.is-installing {
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.26), rgba(var(--accent-rgb), 0.08));
+}
+
+.app-update-banner.is-error {
+  border-bottom-color: rgba(255, 120, 110, 0.45);
+  background: linear-gradient(90deg, rgba(255, 90, 80, 0.16), rgba(255, 90, 80, 0.05));
+}
+
+.app-update-banner.is-error .app-update-banner-icon {
+  color: #ffb3ad;
+}
+
+.app-update-progress {
+  position: relative;
+  flex: 1 1 100%;
+  height: 4px;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.app-update-progress > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+
+.app-update-progress.is-indeterminate > span {
+  width: 35%;
+  animation: app-update-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes app-update-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+.app-update-install {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.app-update-install .app-update-progress {
+  flex: 0 0 auto;
+}
+
+.app-update-install-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.app-update-install.is-error .app-update-install-text {
+  color: #ffc2bd;
+}
+
+.app-update-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.app-update-card.is-available {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.14), var(--surface) 62%);
+}
+
+.app-update-main {
+  display: flex;
+  align-items: flex-start;
+  flex: 1 1 320px;
+  gap: 11px;
+  min-width: 0;
+}
+
+.app-update-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent-soft);
+}
+
+.app-update-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.app-update-text h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.app-update-version {
+  display: inline-flex;
+  align-items: center;
+  min-height: 21px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.app-update-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.app-update-card.is-available .app-update-status {
+  color: var(--text);
+}
+
+.app-update-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.app-update-source,
+.update-server-current {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.app-update-source svg,
+.update-server-current svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--accent-soft);
+}
+
+.app-update-source-url,
+.update-server-url {
+  color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.update-server-origin {
+  color: var(--text-3);
+}
+
+.app-update-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.app-update-notes strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.app-update-notes p {
+  margin: 0;
+}
+
+.app-update-meta,
+.update-release-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.app-update-meta code,
+.update-release-meta code,
+.settings-subsection .setting-desc code,
+.settings-subsection .panel-hint code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+
+.update-server-config {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.update-server-config .setting-desc {
+  margin: 2px 0 0;
+  max-width: 58ch;
+}
+
+.update-server-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.update-server-input {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+  outline: none;
+  -webkit-app-region: no-drag;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+}
+
+.update-server-input::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+
+.update-server-input:hover {
+  border-color: var(--border-strong);
+}
+
+.update-server-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+.update-server-input[aria-invalid="true"] {
+  border-color: rgba(255, 98, 89, 0.7);
+}
+
+.update-server-error {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #ffc2bd;
+  overflow-wrap: anywhere;
+}
+
+.app-update-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.app-update-checked {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.updates-manga-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.updates-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.updates-section-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.updates-section-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.updates-section-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.updates-manga-section .updates-summary {
+  margin-bottom: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Configurações: backup/restauração e atualizações dentro de "Sistema"
+   -------------------------------------------------------------------------- */
+
+.settings-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-subsection h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.settings-page .settings-subsection .panel-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.settings-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-update-result {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.settings-update-result.is-available {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: #fff;
+}
+
+.settings-update-result.is-up-to-date {
+  border-color: rgba(46, 213, 138, 0.35);
+  background: rgba(46, 213, 138, 0.08);
+  color: #b8f1d6;
+}
+
+.settings-update-result.is-error {
+  border-color: rgba(255, 98, 89, 0.4);
+  background: rgba(255, 98, 89, 0.08);
+  color: #ffc2bd;
+}
+
+/* --------------------------------------------------------------------------
+   Player: abertura por anime e arrastar/soltar legenda
+   -------------------------------------------------------------------------- */
+
+.panel-intro-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.panel-intro-input {
+  width: 74px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-intro-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.panel-intro-unit {
+  font-size: 11.5px;
+  color: var(--text-3);
+  margin-right: 2px;
+}
+
+.player-drop-overlay {
+  position: absolute;
+  inset: 12px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 14px;
+  border: 2px dashed rgba(var(--accent-rgb), 0.7);
+  background: rgba(8, 9, 11, 0.86);
+  backdrop-filter: blur(6px);
+  text-align: center;
+  padding: 20px;
+  pointer-events: none;
+}
+
+.player-drop-overlay strong {
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.player-drop-overlay > span:last-child {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.player-drop-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: rgba(var(--accent-rgb), 0.18);
+  color: var(--accent-soft);
+}
+
+/* --------------------------------------------------------------------------
+   Responsividade e DPI (1366×768 em 125%/150%, janelas menores)
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1180px) {
+  .updates-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .manga-reader-page-indicator {
+    min-width: 104px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .manga-reader-mode-group .reader-tool-btn span {
+    display: none;
+  }
+
+  .manga-reader-auto-btn span,
+  .manga-reader-read-btn span {
+    display: inline;
+  }
+
+  .manga-continue-card {
+    flex-basis: 264px;
+  }
+
+  .search-filter-field,
+  .search-filter-field .select {
+    min-width: 150px;
+  }
+}
+
+@media (max-width: 720px) {
+  .manga-reader-tools {
+    gap: 6px;
+    padding: 7px 8px;
+  }
+
+  .manga-reader-page-indicator {
+    min-width: 0;
+    font-size: 10.5px;
+  }
+
+  .updates-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manga-continue-card,
+  .chapter-update-card,
+  .genre-interest-chip,
+  .reader-tool-btn,
+  .update-chapter {
+    transition: none;
+  }
+}
+
+html[data-reduce-motion='true'] .manga-continue-card,
+html[data-reduce-motion='true'] .chapter-update-card,
+html[data-reduce-motion='true'] .genre-interest-chip,
+html[data-reduce-motion='true'] .reader-tool-btn,
+html[data-reduce-motion='true'] .update-chapter {
+  transition: none;
+}

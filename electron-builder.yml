@@ -1,0 +1,23 @@
+appId: com.bananaani.pc
+productName: Banana Ani
+copyright: Copyright © 2026 Banana Ani
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - '!node_modules/**/*'
+extraResources:
+  - from: resources/icon.png
+    to: icon.png
+asar: true
+compression: normal
+electronLanguages:
+  - pt-BR
+  - en-US
+win:
+  icon: build/icon.ico
+  executableName: BananaAni
+  requestedExecutionLevel: asInvoker
+  legalTrademarks: Banana Ani

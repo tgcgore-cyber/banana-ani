@@ -1,0 +1,22 @@
+# Dependências e saídas de build
+node_modules/
+out/
+dist/
+release/
+
+# Evidências locais de QA e dados gerados pelo servidor de atualizações
+docs/evidencias/
+server/data/
+
+# Artefatos de teste e logs
+tests/artifacts/
+*.log
+*.tsbuildinfo
+.env
+.env.*
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

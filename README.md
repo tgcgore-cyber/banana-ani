@@ -1,0 +1,215 @@
+# Banana Ani 1.4.5
+
+Aplicativo desktop **não oficial** para Windows 10/11, com catálogo, player e leitor de mangás do Tomato Animes — *animes e mangás no PC*.
+
+O Banana Ani é o rebrand do TomaPC 1.3.0: novo nome, novo ícone (banana com selo de play), tema escuro com amarelo banana `#ffd43b`, identificadores próprios e uma pasta de dados própria. É um cliente independente, sem vínculo com o Tomato Animes, inspirado no app Android de referência **Tomato Anime V1.4.3**.
+
+> O catálogo e a conta são acessados pela API oficial (`https://prod-api.tomatoanimes.com`) usando a sessão do próprio usuário. Nenhum DRM, captcha ou autenticação é contornado.
+
+## Download e instalação
+
+- **Página pública de atualizações:** [`tgcgore-cyber.github.io/banana-ani-updates`](https://tgcgore-cyber.github.io/banana-ani-updates/)
+- **Manifesto público:** [`latest.json`](https://tgcgore-cyber.github.io/banana-ani-updates/latest.json)
+- **Release 1.4.5:** [`v1.4.5`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5)
+- **Instalador:** [`BananaAni-Setup-1.4.5.exe`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.4.5/BananaAni-Setup-1.4.5.exe) — `109.742.185` bytes (104,7 MiB)
+- **Código-fonte:** [`tgcgore-cyber/banana-ani`](https://github.com/tgcgore-cyber/banana-ani) — licença MIT; repositório público de atualizações em [`banana-ani-updates`](https://github.com/tgcgore-cyber/banana-ani-updates)
+
+Hashes SHA-256 da versão 1.4.5:
+
+| Artefato | Tamanho | SHA-256 |
+| --- | --- | --- |
+| `BananaAni-Setup-1.4.5.exe` | `109.742.185` bytes | `BEE3B0C8B1357BD25147EC98FE1DA890543394A8EA80E21ED76924B908B53379` |
+| `win-unpacked-BananaAni-1.4.5/BananaAni.exe` | `251.258.368` bytes | `20B3D41CF98FD04E2AEAADC61F0AF842D113AFB1B48A17DBDC191A8413752982` |
+| `win-unpacked-BananaAni-1.4.5/resources/app.asar` | `3.643.794` bytes | `AFA76335E373F1B2682839389828EE76F519C6DB7F8155EA41A50C9F24547F09` |
+| `win-unpacked-BananaAni-1.4.5/resources/icon.png` | `38.089` bytes | `00DFA6F81949FAAE5FA091A24C9FB98D1B95332E212CC99D641EE498FAF52E7C` |
+
+O pacote descompactado tem 20 arquivos (`329.106.517` bytes). Para conferir o instalador baixado no Windows:
+
+```powershell
+Get-FileHash .\BananaAni-Setup-1.4.5.exe -Algorithm SHA256
+```
+
+O instalador é em português do Brasil, instala por usuário (sem exigir administrador), cria atalhos no Menu Iniciar e opcionalmente na Área de Trabalho, registra um desinstalador e grava o marcador `bananaani-install.json` na pasta de instalação. O destino padrão é `%LOCALAPPDATA%\Programs\Banana Ani`.
+
+> **Aviso de assinatura:** o instalador e o `BananaAni.exe` **ainda não são assinados digitalmente**. A inscrição no SignPath Foundation está em preparação e depende de aprovação externa — veja [Code signing policy](#code-signing-policy-política-de-assinatura-de-código). Até a aprovação, o Windows SmartScreen pode exibir um aviso na primeira execução (“Mais informações” → “Executar assim mesmo”); confira o SHA-256 publicado aqui, na página de atualizações e no `latest.json` antes de executar.
+
+### Primeiro uso
+
+1. Execute `BananaAni-Setup-1.4.5.exe` e abra o **Banana Ani** pelo atalho criado.
+2. Na tela de entrada, entre com e-mail e senha ou use “Entrar pelo app”. O hCaptcha do login oficial aparece em uma janela segura do próprio aplicativo.
+3. O catálogo é sincronizado com a API oficial e indexado no SQLite local `%APPDATA%\Banana Ani\banana-ani.db`. A primeira sincronização pode levar alguns segundos; depois o catálogo e a busca funcionam localmente. Em sessões longas o catálogo é revalidado em segundo plano.
+4. Abra uma capa para ver temporadas e episódios, use **Continuar assistindo** na página inicial e leia mangás pelo leitor integrado em **Mangás**.
+5. As atualizações da 1.4.5 já saem configuradas no build empacotado para `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`. Para apontar outro servidor, use **Configurações → Atualizações do aplicativo → Servidor de atualizações** (veja [Atualizações](#atualizações)).
+
+### O que mudou na 1.4.5 (rebrand)
+
+- Nome do produto **Banana Ani**, executável `BananaAni.exe`, instalador `BananaAni-Setup-1.4.5.exe`, AppId `com.bananaani.pc` e pasta de dados `%APPDATA%\Banana Ani`.
+- Novo ícone e marca: banana com selo de play (`resources/icon.svg`), usado na barra lateral, login, splash e executável.
+- Tema escuro mantido, com acento padrão amarelo banana (`#ffd43b`, forte `#f5c518`, profundo `#d9a900`, suave `#ffe27a`) e os outros cinco acentos preservados.
+- Identificadores internos próprios: banco `banana-ani.db`, ponte `window.bananaAni`, protocolo local `banana-media://page/`, marcador `bananaani-install.json`, temporários em `%TEMP%\BananaAni-Update`, variáveis `BANANAANI_*` e bridge de atualizações em Configurações/Atualizações/Perfil.
+- Compatibilidade intencional: a importação de backup aceita também o cabeçalho legado `TomaPC`/`tomapc-backup`; preferências antigas de `localStorage` são migradas; o acento legado `tomato` cai no padrão `banana`; e o fingerprint da API oficial (`user-agent: tomato-android`, `x-app: 1.4.3`) foi mantido para compatibilidade com o serviço.
+
+## Migração do TomaPC 1.3.0
+
+O Banana Ani **não abre automaticamente** a pasta antiga nem a instalação antiga. Para levar login, histórico, favoritos, preferências e progresso de mangás, faça a cópia uma vez com os dois aplicativos fechados:
+
+1. Feche o TomaPC 1.3.0 e o Banana Ani. Faça backup da pasta de dados antiga. A 1.3.0 usa `%APPDATA%\Tomato PC` (instalações herdadas do Tomato PC) ou `%APPDATA%\TomaPC` (instalações novas) — confirme o caminho em **Perfil → Abrir pasta de dados** no TomaPC.
+2. Crie `%APPDATA%\Banana Ani` (o app também cria essa pasta na primeira execução).
+3. Copie o banco e arquivos auxiliares, renomeando o banco:
+   - `tomato.db` → `banana-ani.db`
+   - `tomato.db-wal` → `banana-ani.db-wal` e `tomato.db-shm` → `banana-ani.db-shm`, se existirem
+4. Copie `session.json`, a pasta `Local Storage` e o arquivo `Preferences` da pasta antiga para `%APPDATA%\Banana Ani`. Opcionalmente copie `manga-pages` para reaproveitar o cache de páginas de mangá. Não é preciso copiar `Cache`, `GPUCache` ou logs.
+5. Instale o Banana Ani 1.4.5 e abra. O acento antigo `tomato` é normalizado para `banana`; as chaves antigas de `localStorage` (`tomapc.dismissedUpdateVersion` e `tomapc:mangaReaderPrefs:v1`) são migradas automaticamente para os nomes novos.
+6. Se a instalação antiga tinha um servidor de atualizações salvo em **Configurações → Atualizações do aplicativo → Servidor de atualizações**, limpe o campo ou substitua por `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` para que o app use o manifesto público novo.
+7. Confirme login, histórico, favoritos, capas e leitura de mangá. Só depois, se quiser, desinstale o TomaPC antigo pelo Windows — o desinstalador remove o programa e preserva a pasta de dados antiga.
+
+O backup exportado pelo Banana Ani usa `app: "Banana Ani"` e `kind: "bananaani-backup"` (versão 1). A importação também aceita um backup exportado pelo TomaPC (`app: "TomaPC"`, `kind: "tomapc-backup"`, versão 1) e mescla os dados no formato novo. Nenhum backup inclui token, sessão ou senha.
+
+## Atualizações
+
+O caminho público usa **GitHub Pages + GitHub Releases** no repositório [`tgcgore-cyber/banana-ani-updates`](https://github.com/tgcgore-cyber/banana-ani-updates) (o instalador tem ~105 MiB e fica no Releases, acima do limite de 100 MiB por arquivo do git/Pages):
+
+| Item | URL |
+| --- | --- |
+| Manifesto consultado pelo app | `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` |
+| Página de status e download | `https://tgcgore-cyber.github.io/banana-ani-updates/` |
+| Release `v1.4.5` | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5` |
+| Instalador | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.4.5/BananaAni-Setup-1.4.5.exe` |
+
+O manifesto tem o formato `{ version, url, sha256, size, notes?, publishedAt }`. O endereço é resolvido por `resolveUpdateServer` (`src/shared/version.ts`) na prioridade:
+
+1. `BANANAANI_UPDATE_URL` no ambiente de execução (`source: "env"`);
+2. `settings.updateServerUrl`, salvo em **Configurações → Atualizações do aplicativo → Servidor de atualizações** (`source: "settings"`, validado: HTTPS ou HTTP só em loopback, sem credenciais);
+3. URL embutida no build empacotado (`__BANANAANI_BUILD_UPDATE_URL__`, `source: "build"`). Em desenvolvimento e nos testes ela é ignorada (`app.isPackaged` precisa ser verdadeiro).
+
+Comportamento:
+
+- **Checagem automática:** cerca de 4 s após abrir, a cada 6 h enquanto aberto e ao recuperar o foco após ≥30 min; também pode ser disparada manualmente em Configurações. Sem servidor configurado, o status é `not-configured`, sem banner.
+- **Banner e página Atualizações:** quando há versão mais nova, aparece um banner global dispensável (“Baixar atualização”, “Ver detalhes”, “Agora não”) e a seção “Aplicativo” em `#/atualizacoes` mostra servidor ativo e origem, notas da versão, tamanho e SHA-256.
+- **Autoatualização real:** só ocorre em cópia instalada pelo Inno Setup no Windows (`bananaani-install.json` com `appId` `com.bananaani.pc`), com `url` HTTPS (ou loopback em teste), `sha256` e tamanho válidos, atualização automática ligada e `BANANAANI_DISABLE_AUTO_UPDATE` diferente de `1`. O app baixa para `%TEMP%\BananaAni-Update` (`.part`), confere tamanho e SHA-256, executa o instalador em silêncio (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCLOSEAPPLICATIONS /RELAUNCH=1`), fecha e reabre na versão nova. Cópias portáteis/desenvolvimento apenas avisam e abrem o download.
+- **Publicar uma nova versão:** incremente a versão, gere o instalador (veja [`docs/BUILD.md`](docs/BUILD.md)) e rode:
+
+  ```powershell
+  npm run update-publish-github -- "release\BananaAni-Setup-<versão>.exe" --version <versão> --notes "Novidades da versão..."
+  ```
+
+  Requer o GitHub CLI autenticado (`gh auth login`) com escrita no repositório. O script valida o nome, calcula SHA-256/tamanho, envia o instalador e `latest.json` à release `v<versão>`, atualiza o Pages e aguarda o manifesto novo ficar público. Opções e detalhes em [`server/README.md`](server/README.md).
+
+O servidor de atualizações local em Node puro (`server/update-server.mjs`) continua disponível como opção/rollback para loopback ou hospedagem própria com proxy HTTPS, mas não é necessário para o uso normal nem para publicar no GitHub Pages.
+
+## Funcionalidades
+
+- **Início:** “Continuar assistindo” com um único cartão por anime (episódio mais avançado em andamento), “Continuar lendo”, “Seus gêneros”, “Novos capítulos” dos mangás acompanhados, destaque rotativo, gêneros, novos episódios, recém-adicionados, populares/recomendados e fileiras por gênero.
+- **Catálogo e busca:** catálogo real sincronizado com a API oficial em SQLite local, filtros de categoria combinados com ordenação (populares, recentes, ano, A–Z, nota, ordem do catálogo), paginação de 24 itens, busca instantânea por título/gênero/autor com destaque do termo, escopos anime/mangá, filtros, ordenação, sugestões e histórico de buscas.
+- **Animes:** sinopse, gêneros, informações, progresso de episódios no cabeçalho, seletor de temporadas (incluindo dubladas, com selo DUB), ordenação de episódios, marcação de assistido/não assistido, relacionados e favoritos.
+- **Mangás e leitor integrado:** feed, busca, detalhes, favoritos, progresso por capítulo/página, capítulos lidos, “Continuar lendo” e atualizações de capítulos novos com badge e página `#/atualizacoes`. O leitor abre capítulos do **Tomato Animes** (`source=4`, API oficial autenticada) e do **MangaDex** (`source=2`, API pública `at-home`), com modos página única, página dupla e rolagem vertical, zoom de 60% a 200%, pré-carregamento, avanço automático, cache local em disco e atalhos de teclado. Capítulos de fontes não compatíveis (NineManga BR e MangaLivre) exibem um aviso claro e o link da fonte quando disponível.
+- **Player próprio:** MP4 (H.264/AAC) e HLS via `hls.js`, play/pause, barra de progresso, volume, mudo, ±10 s, tela cheia, Picture-in-Picture quando suportado, velocidade de 0,5× a 2×, troca de qualidade mantendo a posição, próximo/anterior, contagem regressiva para o próximo episódio, reassistir, retomada automática, pular abertura configurável (padrão 1:30, com ajuste por anime), ação rápida “Próximo episódio” na barra inferior, reconexão automática, memória de qualidade/áudio/legenda por conteúdo e legendas locais `.srt`/`.vtt` por seletor ou arrastar e soltar, com ajuste de sincronia.
+- **Favoritos e histórico:** favoritos de animes e mangás, filtros e busca, histórico com posição e percentual, aba de mangás com progresso e remoção individual/limpeza com confirmação.
+- **Atualizações de mangás:** página dedicada com capítulos novos dos mangás favoritados ou em leitura, marcação de vistos por mangá ou de todos, badge na barra lateral e fileira na home.
+- **Backup e restauração:** exporta/importa JSON local com histórico, favoritos, mangás, progresso, capítulos lidos, durações de abertura, preferências por conteúdo e configurações — sem tokens, sessão ou senha; valida o arquivo e mescla com os dados atuais.
+- **Perfil, configurações e desktop:** estatísticas locais, diagnóstico copiável sem token/senha (inclui modo, servidor de atualizações ativo/origem e estado da atualização automática), 6 cores de destaque, reduzir animações, recolher barra lateral, padrões de qualidade/velocidade/volume, atalhos configuráveis com detecção de conflito, backup, verificar atualizações, limpar cache, abrir pasta de dados e restaurar padrões. A janela lembra posição/tamanho e suporta múltiplos monitores.
+- **Acessibilidade:** foco visível, nomes acessíveis em controles, textos alternativos em imagens e contraste WCAG AA, verificados no QA visual.
+
+### Atalhos padrão do player
+
+| Ação | Atalho |
+| --- | --- |
+| Reproduzir / pausar | `Espaço` |
+| Avançar 10 s | `→` |
+| Retroceder 10 s | `←` |
+| Aumentar / diminuir volume | `↑` / `↓` |
+| Silenciar | `M` |
+| Tela cheia | `F` |
+| Ligar/desligar legendas | `C` |
+| Próximo / episódio anterior | `N` / `P` |
+
+Todos podem ser alterados em **Configurações → Atalhos de teclado do player**; combinações repetidas são recusadas com aviso.
+
+## Code signing policy (política de assinatura de código)
+
+**Free code signing provided by SignPath.io, certificate by SignPath Foundation.**
+
+- **Status atual (1.4.5):** a inscrição no SignPath Foundation **ainda não foi aprovada** (em preparação). Por isso `BananaAni-Setup-1.4.5.exe` e `BananaAni.exe` não levam assinatura Authenticode nesta versão. O SmartScreen pode alertar na primeira execução; os hashes SHA-256 publicados no README, na página de atualizações e no `latest.json` são a referência de integridade.
+- **Papéis do time:** `tgcgore-cyber` acumula os papéis de *Committer*, *Reviewer* e *Approver* (projeto de mantenedor único). A aprovação de cada build assinado será manual.
+- **Privacidade:** veja [`docs/PRIVACY.md`](docs/PRIVACY.md). O aplicativo não tem telemetria nem servidores próprios de dados.
+- **Build verificável:** antes de assinar, o projeto precisa de um fluxo de build em CI (GitHub Actions) a partir do repositório público, com MFA na conta do GitHub e na SignPath. O roteiro completo, requisitos e rascunho de inscrição estão em [`docs/SIGNPATH.md`](docs/SIGNPATH.md).
+- **Licença:** todo o código próprio é MIT, sem componentes proprietários ou duplo licenciamento comercial. Binários de runtime (Electron/Chromium) são dependências open source não assinadas pelo projeto.
+
+## Privacidade e segurança
+
+- **Dados locais:** ficam em `%APPDATA%\Banana Ani` (`banana-ani.db`, `session.json`, `Local Storage`, `Preferences`, `manga-pages`). O token de sessão é persistido criptografado com o armazenamento seguro do sistema operacional (`safeStorage`/DPAPI); senha não é armazenada. Backups, diagnóstico copiado e logs nunca incluem token, sessão ou senha.
+- **Conexões de rede:** somente API oficial do Tomato Animes (`prod-api.tomatoanimes.com`/`cdn.tomatoanimes.com`), hCaptcha no login/cadastro, MangaDex ao ler capítulos dessa fonte e o servidor de atualizações configurado (GitHub Pages/Releases por padrão). Sem telemetria, anúncios ou servidores próprios de dados. Detalhes em [`docs/PRIVACY.md`](docs/PRIVACY.md).
+- **Proteções do Electron:** `contextIsolation: true`, `nodeIntegration: false`, `webSecurity: true`, preload mínimo com `contextBridge` (`window.bananaAni`), navegação externa bloqueada e aberta no navegador padrão, CSP no renderer e permissões restritas.
+- **Atualizações:** o download exige HTTPS (HTTP apenas em loopback de teste), valida redirecionamentos, limita o arquivo a 512 MiB e só executa o instalador depois de conferir tamanho e SHA-256 em tempo constante. O nome do instalador é gerado pelo app a partir da versão, nunca do manifesto.
+- **Servidor local opcional:** escuta só em loopback por padrão; fora de loopback exige URL pública HTTPS; revalida o registro interno e bloqueia travessia de caminho. Veja [`server/README.md`](server/README.md).
+- **Conteúdo:** o app não remove DRM nem contorna proteções; reproduz o que a API oficial e o Chromium suportam.
+
+## Desenvolvimento e testes
+
+Requisitos: **Windows 10/11 x64**, **Node.js 22+**, npm e, para o instalador, **Inno Setup 6**. O SQLite usa `node:sqlite` (sem módulos nativos compilados); o servidor de atualizações opcional roda com Node ≥ 20.
+
+```powershell
+npm ci                 # instala dependências
+npm run dev            # desenvolvimento com hot reload
+npm run build          # compila main, preload e renderer em out/
+npm run typecheck      # TypeScript (node + web)
+npm run test:unit      # 65 testes unitários (node:test)
+npm run test:e2e       # E2E A–W com API oficial simulada (963 verificações)
+npm run test:visual    # QA visual, DPI e acessibilidade (336 verificações)
+npm run test:installed # smoke do executável empacotado (21 verificações; requer test:e2e antes)
+npm run icons          # regenera ícones a partir de resources/icon.svg
+npm run package        # electron-builder --dir (veja docs/BUILD.md para saída segura)
+npm run installer      # compila release/BananaAni-Setup-<versão>.exe
+npm run dist           # package + installer
+```
+
+Para gerar o build com a URL pública embutida (o build 1.4.5 já foi gerado assim):
+
+```powershell
+$env:BANANAANI_UPDATE_URL = 'https://tgcgore-cyber.github.io/banana-ani-updates/latest.json'
+npm run build
+Remove-Item Env:BANANAANI_UPDATE_URL
+```
+
+Resultados desta versão (detalhes em [`docs/TESTING.md`](docs/TESTING.md)):
+
+| Suíte | Resultado | Cobertura resumida |
+| --- | --- | --- |
+| `npm run test:unit` | **65/65** | helpers, backup, versão/manifesto/servidor, agendamento, autoatualizador e servidor de atualizações |
+| `npm run test:e2e` | **963/963** em 126,1 s | 27 grupos (A–W, com G2–G5), API oficial simulada, SQLite, player, mangás, backup, diagnóstico, atualizações e GitHub Pages |
+| `npm run test:visual` | **336/336** em 55,4 s | 5 perfis de tela/DPI, overflow, foco, nomes acessíveis, contraste AA e imagens |
+| `npm run test:installed` | **21/21** | primeira execução, sessão criptografada, home, SQLite, player MP4, leitor de mangás Tomato e MangaDex |
+
+As evidências locais de QA (relatórios e capturas) ficam em `docs/evidencias/`, pasta ignorada pelo Git e fora do repositório público. O guia completo de build, publicação, migração e solução de problemas está em [`docs/BUILD.md`](docs/BUILD.md); o servidor de atualizações e o publicador em [`server/README.md`](server/README.md); a arquitetura em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); a paridade com o app Android em [`docs/PARITY.md`](docs/PARITY.md).
+
+## Estrutura do projeto
+
+```text
+build/          installer.iss e ícones gerados (icon.ico, icon.png, icon-512.png)
+docs/           arquitetura, build, paridade, testes, privacidade, SignPath
+resources/      icon.svg (fonte do logo banana + play) e ícones PNG gerados
+scripts/        geração de ícones, build do instalador, QA visual e smoke do pacote
+server/         servidor de atualizações local em Node puro e publicador GitHub Releases/Pages
+src/main/       processo principal Electron: janela, IPC, API, SQLite, sessão, cache, autoatualizador
+src/preload/    ponte segura contextBridge (window.bananaAni)
+src/renderer/   interface React 19 + TypeScript + Vite (páginas, player, leitor, estilos)
+src/shared/     tipos, padrões, tema, versão/manifesto, backup, legendas e helpers
+tests/          E2E, API oficial simulada, fixtures e testes unitários (tests/unit/)
+release/        artefatos gerados localmente (ignorado pelo Git; nunca versionar)
+```
+
+## Limitações conhecidas
+
+| Limitação | Motivo | Alternativa |
+| --- | --- | --- |
+| Aviso do SmartScreen | Instalador/executável ainda sem assinatura Authenticode (inscrição SignPath Foundation pendente) | Conferir o SHA-256 publicado antes de executar; a assinatura será adicionada após aprovação e build em CI |
+| Hospedagem própria | O caminho público padrão é GitHub Pages + Releases | Use o servidor local opcional atrás de proxy HTTPS com `--public-base-url https://...` ou configure outro servidor compatível em Configurações |
+| Capítulos de fontes externas não compatíveis | O leitor integrado cobre Tomato Animes e MangaDex; NineManga BR e MangaLivre não têm contrato de páginas implementado | O capítulo exibe aviso claro e o botão “Abrir página da fonte” quando a obra informa o link |
+| Busca textual remota | O endpoint de busca oficial não retorna resultados consistentes por consulta textual | O app indexa o catálogo em SQLite e busca localmente por título, gênero e autor |
+| Download offline de episódios | Fora do escopo; streaming online com cache local de catálogo/capas e páginas de mangá | Use as páginas de mangá em cache e o catálogo local |
+| H.265/HEVC e AV1 | Suporte não garantido pelo Chromium/Electron em todos os hardwares | Use MP4 H.264/AAC e HLS nas qualidades oferecidas |
+| Legendas | A API pode não fornecer faixas para todo episódio | Carregue legenda local `.srt`/`.vtt` pelo seletor ou arrastando para o player |
+
+## Licença
+
+MIT — veja [`LICENSE`](LICENSE). “Tomato”, “Tomato Animes”, “MangaDex” e marcas relacionadas pertencem aos seus respectivos donos. O Banana Ani é um cliente desktop independente e não oficial.
