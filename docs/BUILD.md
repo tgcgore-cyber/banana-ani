@@ -294,9 +294,28 @@ Endpoints, flags e variáveis `BANANAANI_UPDATE_*`/`BANANAANI_PUBLIC_BASE_URL` e
 
 O build 1.4.5 **não tem assinatura Authenticode**. O Windows SmartScreen pode avisar na primeira execução; o usuário deve conferir o SHA-256 publicado no README, na página de atualizações e no `latest.json` (“Mais informações” → “Executar assim mesmo” apenas após conferir).
 
-A inscrição no **SignPath Foundation** está em preparação, mas ainda não aprovada. Requisitos, o que já está pronto, pendências (publicar a release, ativar MFA, criar o workflow de build em CI) e o rascunho de inscrição estão em [`SIGNPATH.md`](SIGNPATH.md). Não anuncie builds como assinados antes de `Get-AuthenticodeSignature` retornar `Valid` com o certificado da SignPath Foundation.
+A inscrição no **SignPath Foundation** foi enviada e aguarda análise (ainda não aprovada). O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) gera o instalador em CI **sem assinatura** como artifact; a assinatura será adicionada ao fluxo após a aprovação. Requisitos, status e próximos passos estão em [`SIGNPATH.md`](SIGNPATH.md). Não anuncie builds como assinados antes de `Get-AuthenticodeSignature` retornar `Valid` com o certificado da SignPath Foundation.
 
-## 11. Checklist de reconstrução a partir do zero
+## 11. Build em CI (GitHub Actions)
+
+O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) roda em `windows-latest` com Node.js 24, em `push` para `main`/tags `v*` e `workflow_dispatch`, com as actions fixadas por SHA. Etapas:
+
+1. `npm ci`, `npm run typecheck` e `npm run test:unit`;
+2. `npm run package` com `BANANAANI_UPDATE_URL=https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` e `CSC_IDENTITY_AUTO_DISCOVERY=false`;
+3. localiza o Inno Setup 6 do runner (ou instala via Chocolatey) e executa `npm run installer`;
+4. confere `ProductName`, `CompanyName` e versão do instalador e do `BananaAni.exe`; grava `release/ci-build.json` (commit, run, tamanho, SHA-256 e status Authenticode) e `release/SHA256SUMS.txt`;
+5. anexa o artifact `banana-ani-windows-installer` (retenção de 14 dias) com o instalador, `SHA256SUMS.txt` e `ci-build.json`.
+
+O build de CI é **sem assinatura Authenticode** até a aprovação na SignPath; o SHA-256 gerado em CI identifica aquele artifact e não altera os hashes publicados da 1.4.5 (build local de referência). Para disparar e baixar o artifact:
+
+```powershell
+gh workflow run build.yml
+gh run list --workflow build.yml --limit 1
+gh run watch <run-id>
+gh run download <run-id> -n banana-ani-windows-installer -D ci-artifact
+```
+
+## 12. Checklist de reconstrução a partir do zero
 
 ```powershell
 npm ci
@@ -322,7 +341,7 @@ Depois, seguindo as seções 5–7:
 6. validar as URLs públicas (`latest.json`, página, release e asset), conferir `HEAD`/tamanho e SHA-256 do asset;
 7. se aplicável, validar a instalação real com backup prévio e confirmar `bananaani-install.json`, login e dados preservados. Evidências locais (capturas, relatórios, logs) devem ficar em `docs/evidencias/`, ignorada pelo Git, e nunca conter tokens/senhas.
 
-## 12. Solução de problemas
+## 13. Solução de problemas
 
 | Sintoma | Causa provável | Ação |
 | --- | --- | --- |

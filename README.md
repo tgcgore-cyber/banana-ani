@@ -31,7 +31,7 @@ Get-FileHash .\BananaAni-Setup-1.4.5.exe -Algorithm SHA256
 
 O instalador é em português do Brasil, instala por usuário (sem exigir administrador), cria atalhos no Menu Iniciar e opcionalmente na Área de Trabalho, registra um desinstalador e grava o marcador `bananaani-install.json` na pasta de instalação. O destino padrão é `%LOCALAPPDATA%\Programs\Banana Ani`.
 
-> **Aviso de assinatura:** o instalador e o `BananaAni.exe` **ainda não são assinados digitalmente**. A inscrição no SignPath Foundation está em preparação e depende de aprovação externa — veja [Code signing policy](#code-signing-policy-política-de-assinatura-de-código). Até a aprovação, o Windows SmartScreen pode exibir um aviso na primeira execução (“Mais informações” → “Executar assim mesmo”); confira o SHA-256 publicado aqui, na página de atualizações e no `latest.json` antes de executar.
+> **Aviso de assinatura:** o instalador e o `BananaAni.exe` **ainda não são assinados digitalmente**. A inscrição no SignPath Foundation foi enviada e aguarda análise/aprovação externa — veja [Code signing policy](#code-signing-policy-política-de-assinatura-de-código). Até a aprovação, o Windows SmartScreen pode exibir um aviso na primeira execução (“Mais informações” → “Executar assim mesmo”); confira o SHA-256 publicado aqui, na página de atualizações e no `latest.json` antes de executar.
 
 ### Primeiro uso
 
@@ -129,10 +129,10 @@ Todos podem ser alterados em **Configurações → Atalhos de teclado do player*
 
 **Free code signing provided by SignPath.io, certificate by SignPath Foundation.**
 
-- **Status atual (1.4.5):** a inscrição no SignPath Foundation **ainda não foi aprovada** (em preparação). Por isso `BananaAni-Setup-1.4.5.exe` e `BananaAni.exe` não levam assinatura Authenticode nesta versão. O SmartScreen pode alertar na primeira execução; os hashes SHA-256 publicados no README, na página de atualizações e no `latest.json` são a referência de integridade.
+- **Status atual (1.4.5):** a inscrição no SignPath Foundation **foi enviada e aguarda análise; ainda não foi aprovada**. Por isso `BananaAni-Setup-1.4.5.exe` e `BananaAni.exe` não levam assinatura Authenticode nesta versão. O SmartScreen pode alertar na primeira execução; os hashes SHA-256 publicados no README, na página de atualizações e no `latest.json` são a referência de integridade.
 - **Papéis do time:** `tgcgore-cyber` acumula os papéis de *Committer*, *Reviewer* e *Approver* (projeto de mantenedor único). A aprovação de cada build assinado será manual.
 - **Privacidade:** veja [`docs/PRIVACY.md`](docs/PRIVACY.md). O aplicativo não tem telemetria nem servidores próprios de dados.
-- **Build verificável:** antes de assinar, o projeto precisa de um fluxo de build em CI (GitHub Actions) a partir do repositório público, com MFA na conta do GitHub e na SignPath. O roteiro completo, requisitos e rascunho de inscrição estão em [`docs/SIGNPATH.md`](docs/SIGNPATH.md).
+- **Build verificável:** o workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) (GitHub Actions, `windows-latest`) roda typecheck, testes unitários, empacota o app e gera `BananaAni-Setup-<versão>.exe` com SHA-256 como artifact — por enquanto **sem assinatura**. Após a aprovação da SignPath, a assinatura Authenticode será feita nesse fluxo; confirme o MFA ativo na conta GitHub e na conta SignPath. O roteiro completo, requisitos e status estão em [`docs/SIGNPATH.md`](docs/SIGNPATH.md).
 - **Licença:** todo o código próprio é MIT, sem componentes proprietários ou duplo licenciamento comercial. Binários de runtime (Electron/Chromium) são dependências open source não assinadas pelo projeto.
 
 ## Privacidade e segurança
