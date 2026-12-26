@@ -129,4 +129,4 @@ docs/          arquitetura, build, paridade, testes, privacidade, SignPath
 - Downloads de atualização exigem HTTPS (HTTP só em loopback de teste), validam redirecionamentos, limitam o instalador a 512 MiB e descartam o arquivo se tamanho/hash divergirem.
 - O servidor local recusa nomes de arquivo fora do padrão `BananaAni-Setup-<versão>.exe`, com `..` ou separadores, e escuta fora de loopback somente com URL pública HTTPS.
 - Sem telemetria ou servidores próprios de dados. Conexões de rede e dados locais estão detalhados em [`PRIVACY.md`](PRIVACY.md).
-- **Assinatura de código:** instalador 1.4.5 ainda sem assinatura Authenticode; inscrição no SignPath Foundation em preparação em [`SIGNPATH.md`](SIGNPATH.md).
+- **Assinatura de código:** instalador 1.4.5 ainda sem assinatura Authenticode; inscrição no SignPath Foundation enviada e aguardando aprovação, com build em CI (`.github/workflows/build.yml`) gerando instalador sem assinatura como artifact; detalhes em [`SIGNPATH.md`](SIGNPATH.md).

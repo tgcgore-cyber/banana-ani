@@ -179,7 +179,7 @@ As **21 verificações** cobrem:
 - Antes de gerar novos artefatos, registre tamanhos e SHA-256 dos arquivos existentes; depois compare para provar que artefatos legados/de versões anteriores não foram alterados.
 - Gere pacote/instalador em saída temporária e copie para uma pasta nova (`release/win-unpacked-BananaAni-<versão>`), nunca sobrescrevendo pastas antigas.
 - Evidências locais podem ser salvas em `docs/evidencias/` (ignorada pelo Git), incluindo relatórios JSON, capturas e logs sem tokens/senhas. Não publique essa pasta no repositório.
-- Para o SignPath Foundation, o build que será assinado deverá ser gerado em CI (GitHub Actions) a partir do repositório público, com MFA; os testes locais acima servem para desenvolvimento/QA, não como origem do binário assinado. Veja [`SIGNPATH.md`](SIGNPATH.md).
+- Para o SignPath Foundation, o build que será assinado deverá ser gerado em CI (GitHub Actions) a partir do repositório público, com MFA. O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) já gera o instalador **sem assinatura** como artifact; os testes locais acima servem para desenvolvimento/QA, não como origem do binário assinado. Veja [`SIGNPATH.md`](SIGNPATH.md).
 
 ## 7. Logs esperados e inofensivos
 

@@ -146,7 +146,7 @@ Todos podem ser alterados em **Configurações → Atalhos de teclado do player*
 
 ## Desenvolvimento e testes
 
-Requisitos: **Windows 10/11 x64**, **Node.js 22+**, npm e, para o instalador, **Inno Setup 6**. O SQLite usa `node:sqlite` (sem módulos nativos compilados); o servidor de atualizações opcional roda com Node ≥ 20.
+Requisitos: **Windows 10/11 x64**, **Node.js 26.13.1** (versão validada e usada no CI), npm e, para o instalador, **Inno Setup 6**. O SQLite usa `node:sqlite` (sem módulos nativos compilados); o servidor de atualizações opcional roda com Node ≥ 20.
 
 ```powershell
 npm ci                 # instala dependências
@@ -202,7 +202,7 @@ release/        artefatos gerados localmente (ignorado pelo Git; nunca versionar
 
 | Limitação | Motivo | Alternativa |
 | --- | --- | --- |
-| Aviso do SmartScreen | Instalador/executável ainda sem assinatura Authenticode (inscrição SignPath Foundation pendente) | Conferir o SHA-256 publicado antes de executar; a assinatura será adicionada após aprovação e build em CI |
+| Aviso do SmartScreen | Instalador/executável ainda sem assinatura Authenticode (inscrição SignPath Foundation enviada, aguardando aprovação) | Conferir o SHA-256 publicado antes de executar; a assinatura será adicionada ao build em CI após aprovação e configuração na SignPath |
 | Hospedagem própria | O caminho público padrão é GitHub Pages + Releases | Use o servidor local opcional atrás de proxy HTTPS com `--public-base-url https://...` ou configure outro servidor compatível em Configurações |
 | Capítulos de fontes externas não compatíveis | O leitor integrado cobre Tomato Animes e MangaDex; NineManga BR e MangaLivre não têm contrato de páginas implementado | O capítulo exibe aviso claro e o botão “Abrir página da fonte” quando a obra informa o link |
 | Busca textual remota | O endpoint de busca oficial não retorna resultados consistentes por consulta textual | O app indexa o catálogo em SQLite e busca localmente por título, gênero e autor |

@@ -134,7 +134,7 @@ As duas ficam juntas na **barra inferior de controles**, em formato compacto, e 
 - Download offline de episódios.
 - Capítulos de fontes externas sem contrato de páginas implementado (NineManga BR e MangaLivre; o leitor integrado cobre Tomato Animes e MangaDex).
 - Notificações push, widgets, Android TV/cast e integrações específicas do sistema operacional móvel.
-- Assinatura digital do executável/instalador: o build 1.4.5 ainda **não é assinado**; a inscrição gratuita no SignPath Foundation está em preparação (veja [`SIGNPATH.md`](SIGNPATH.md)). Até a aprovação, valem o aviso de SmartScreen e os hashes SHA-256 publicados.
+- Assinatura digital do executável/instalador: o build 1.4.5 ainda **não é assinado**; a inscrição gratuita no SignPath Foundation foi enviada e aguarda aprovação, e o workflow de CI já gera o instalador sem assinatura como artifact (veja [`SIGNPATH.md`](SIGNPATH.md)). Até a aprovação, valem o aviso de SmartScreen e os hashes SHA-256 publicados.
 
 ## 5. Critérios de aceite verificados
 

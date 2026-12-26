@@ -7,7 +7,7 @@ Este guia cobre como gerar, testar e publicar o Banana Ani no Windows. Todos os 
 | Ferramenta | Versão / observação |
 | --- | --- |
 | Windows | 10 ou 11 x64 |
-| Node.js | 22 ou superior (validado com Node 26; `node:sqlite` é usado nos testes) e npm |
+| Node.js | 26.13.1 (versão validada e usada no CI; `node:sqlite` é usado no app e nos testes) e npm |
 | Inno Setup | 6 (`ISCC.exe`) para compilar o instalador |
 | Git / GitHub CLI | Git para versionar; `gh` autenticado (`gh auth login`) apenas para publicar no GitHub |
 

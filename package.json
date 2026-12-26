@@ -20,7 +20,7 @@
     "update-publish": "node server/publish.mjs",
     "update-publish-github": "node server/publish-github.mjs",
     "test:e2e": "node tests/e2e.mjs",
-    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/unit/ts-loader.mjs --test tests/unit/",
+    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/unit/ts-loader.mjs --test tests/unit/*.test.mjs",
     "test:visual": "node scripts/visual-qa.mjs",
     "test:installed": "node scripts/smoke-installed.mjs"
   },
