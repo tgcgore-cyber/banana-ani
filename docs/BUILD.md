@@ -298,7 +298,7 @@ A inscrição no **SignPath Foundation** foi enviada e aguarda análise (ainda n
 
 ## 11. Build em CI (GitHub Actions)
 
-O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) roda em `windows-latest` com Node.js 24, em `push` para `main`/tags `v*` e `workflow_dispatch`, com as actions fixadas por SHA. Etapas:
+O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) roda em `windows-latest` com Node.js 26.13.1, em `push` para `main`/tags `v*` e `workflow_dispatch`, com as actions fixadas por SHA. Etapas:
 
 1. `npm ci`, `npm run typecheck` e `npm run test:unit`;
 2. `npm run package` com `BANANAANI_UPDATE_URL=https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` e `CSC_IDENTITY_AUTO_DISCOVERY=false`;
