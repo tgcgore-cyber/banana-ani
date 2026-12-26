@@ -1,6 +1,6 @@
 # Assinatura de código — SignPath Foundation (preparação)
 
-**Estado em 25/12/2026 (versão 1.4.5):** inscrição **ainda não enviada/aprovada**. O instalador `BananaAni-Setup-1.4.5.exe` e o executável `BananaAni.exe` **não são assinados digitalmente**. O Windows SmartScreen pode exibir aviso na primeira execução; até a aprovação, os hashes SHA-256 publicados são a forma de conferir a integridade.
+**Estado após a publicação da versão 1.4.5 (26/12/2026 UTC):** o código está público em [tgcgore-cyber/banana-ani](https://github.com/tgcgore-cyber/banana-ani) (branch `main`) e a release 1.4.5 foi publicada em [tgcgore-cyber/banana-ani-updates](https://github.com/tgcgore-cyber/banana-ani-updates), com instalador, [página pública](https://tgcgore-cyber.github.io/banana-ani-updates/) e [manifesto](https://tgcgore-cyber.github.io/banana-ani-updates/latest.json). A inscrição no SignPath Foundation **ainda não foi enviada/aprovada**. O instalador `BananaAni-Setup-1.4.5.exe` e o executável `BananaAni.exe` **não são assinados digitalmente**. O Windows SmartScreen pode exibir aviso na primeira execução; até a aprovação, os hashes SHA-256 publicados são a forma de conferir a integridade.
 
 Este documento reúne o diagnóstico de elegibilidade, o que já está pronto no repositório e o roteiro para o mantenedor concluir a inscrição no SignPath Foundation (assinatura OV gratuita para projetos open source elegíveis). A aprovação é manual, depende de dados do responsável e do repositório público, e **não é garantida** pela SignPath Foundation.
 
@@ -14,7 +14,7 @@ Referência: [Condições para projetos Open Source](https://signpath.org/terms.
 | Licença OSI sem duplo licenciamento comercial | Atendido: `LICENSE` MIT para todo o código do projeto |
 | Sem componente proprietário | Atendido: somente código MIT e dependências open source (Electron, React, Vite, hls.js, lucide-react, Inter etc.) |
 | Projeto mantido | Atendido enquanto houver release/manutenção ativa pelo responsável |
-| Já lançado na forma que será assinada | **Pendente:** publicar a release 1.4.5 (instalador e código) antes de enviar a inscrição |
+| Já lançado na forma que será assinada | **Atendido:** código público e release 1.4.5 publicada com instalador e manifesto público; o binário a ser assinado deverá ser gerado em CI com os mesmos metadados (ver seção 3) |
 | Documentado | Atendido: `README.md` descreve função, download, instalação, atualização e políticas |
 | Assinar apenas projetos/binários próprios | Atendido: instalador e app são gerados a partir deste código; binários upstream (Electron/Chromium) entram como dependências open source não assinadas, permitido pelas regras |
 | Não ser ferramenta de hacking | Atendido: usa a API oficial do Tomato Animes com a conta do próprio usuário; não contorna hCaptcha nem proteções |
@@ -24,7 +24,7 @@ Referência: [Condições para projetos Open Source](https://signpath.org/terms.
 | Política de assinatura de código na página inicial | Atendido: seção “Code signing policy” no `README.md` com a frase exigida, papéis e link da política de privacidade |
 | MFA em GitHub e SignPath | **Pendente do responsável:** ativar 2FA na conta GitHub `tgcgore-cyber` e na futura conta SignPath |
 | Papéis definidos (autores, revisores, aprovadores) | Atendido para mantenedor único: `tgcgore-cyber` acumula autoria, revisão e aprovação, declarado no README |
-| Builds verificáveis a partir do código | **Pendente:** hoje o build/empacotamento é local; a SignPath exige que o artefato assinado seja gerado em CI a partir do repositório público (ver seção 3) |
+| Builds verificáveis a partir do código | **Pendente:** o pacote 1.4.5 publicado foi gerado localmente; a SignPath exige que o artefato assinado seja gerado em CI a partir do repositório público (ver seção 3) |
 | Configuração de artefato com metadados | **Pendente de configuração no SignPath:** nome do produto “Banana Ani” e versão consistentes já estão nos metadados do instalador e do app (ver seção 4) |
 
 ## 2. O que já está pronto no repositório
@@ -39,20 +39,22 @@ Referência: [Condições para projetos Open Source](https://signpath.org/terms.
   - `BananaAni.exe`: `ProductName: Banana Ani`, `FileVersion: 1.4.5`, `CompanyName: Banana Ani` (electron-builder/metadados do Windows).
 - Instalador com desinstalador, atalhos, marcador `bananaani-install.json` e opção silenciosa documentada.
 - Publicação de atualizações por GitHub Releases + Pages com SHA-256 e aviso explícito de que o instalador ainda não é assinado.
+- **Código público:** [`tgcgore-cyber/banana-ani`](https://github.com/tgcgore-cyber/banana-ani) (branch `main`, commit inicial `5d129c4`), 123 arquivos versionados; `release/`, `out/`, `node_modules/`, `docs/evidencias/`, `server/data/`, bancos, logs e `.env` ficam fora do repositório.
+- **Release pública 1.4.5:** [`v1.4.5`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5) com `BananaAni-Setup-1.4.5.exe` (`109.742.185` bytes, SHA-256 `BEE3B0C8B1357BD25147EC98FE1DA890543394A8EA80E21ED76924B908B53379`) e `latest.json`; [página pública](https://tgcgore-cyber.github.io/banana-ani-updates/) e [manifesto](https://tgcgore-cyber.github.io/banana-ani-updates/latest.json) ativos no GitHub Pages, com o aviso de assinatura pendente e o SHA-256. O download público foi conferido por HTTPS (`200`, tamanho e SHA-256 iguais ao artefato local).
 
 ## 3. O que falta antes de enviar a inscrição
 
-1. **Publicar o código** no repositório público `https://github.com/tgcgore-cyber/banana-ani` (branch `main`), sem `release/`, `out/`, `node_modules/`, `docs/evidencias/` nem `server/data/` — o `.gitignore` já cobre essas pastas. Artefatos e histórico de versões anteriores permanecem separados.
-2. **Publicar a release 1.4.5** do app e o manifesto em `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` (a forma que se pretende assinar precisa já existir).
-3. **Ativar 2FA (MFA)** na conta GitHub do mantenedor e criar a conta SignPath com MFA.
-4. **Criar o fluxo de build em CI (GitHub Actions)** que gere o instalador a partir do código público. A SignPath verifica a origem do binário assinado; builds locais não servem para a assinatura. Esboço do job `windows-latest`:
+Já concluído: publicar o código e a release 1.4.5 com o manifesto público. Restam:
+
+1. **Ativar 2FA (MFA)** na conta GitHub do mantenedor (`tgcgore-cyber`) e criar a conta SignPath com MFA.
+2. **Criar o fluxo de build em CI (GitHub Actions)** que gere o instalador a partir do código público. A SignPath verifica a origem do binário assinado; um build local não serve para a assinatura (o pacote 1.4.5 já publicado continua sendo a referência sem assinatura). Esboço do job `windows-latest`:
    - `actions/checkout` do commit/tag da release;
    - `actions/setup-node` com Node 22+ e `npm ci`;
    - `npm run typecheck`, `npm run test:unit` e `npm run build` com `BANANAANI_UPDATE_URL` definido;
    - `npx electron-builder --win --dir --config electron-builder.yml` com saída versionada;
    - instalar o Inno Setup 6 no runner e gerar `BananaAni-Setup-1.4.5.exe` com `BANANAANI_UNPACKED_DIR`/`BANANAANI_OUTPUT_DIR`;
    - calcular tamanho/SHA-256 e anexar o instalador ao artifact da release antes da etapa de assinatura.
-5. **Enviar o formulário** em [signpath.org/apply](https://signpath.org/apply) com URL do repositório, licença, descrição, página de download e commit/tag da release. Anexar/justificar a política de assinatura e a privacidade.
+3. **Enviar o formulário** em [signpath.org/apply](https://signpath.org/apply) com URL do repositório (`https://github.com/tgcgore-cyber/banana-ani`), licença MIT, descrição, página de download (`https://tgcgore-cyber.github.io/banana-ani-updates/`) e commit/tag da release (`v1.4.5`). Anexar/justificar a política de assinatura e a privacidade.
 
 ## 4. Configuração prevista no SignPath (após o onboarding)
 
