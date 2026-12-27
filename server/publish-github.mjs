@@ -307,7 +307,7 @@ function buildLandingHtml({ repo, version, notes, sha256, size, publishedAt, ass
     <p>O aplicativo instalado consulta o manifesto <code>latest.json</code> por HTTPS, baixa o instalador desta página, confere tamanho e SHA-256, instala em silêncio e reabre na versão nova. Seus dados locais são preservados.</p>
     <p>Para conferir o arquivo baixado no Windows:</p>
     <p><code>Get-FileHash .\\BananaAni-Setup-${escapeHtml(version)}.exe -Algorithm SHA256</code></p>
-    <p><strong>Assinatura de código (SignPath Foundation):</strong> o Banana Ani usa a SignPath Foundation para assinatura de código (<em>Free code signing provided by SignPath.io, certificate by SignPath Foundation</em>). A inscrição está em análise; por isso o instalador ${escapeHtml(version)} desta página ainda não é assinado digitalmente e o Windows SmartScreen pode exibir um aviso na primeira execução. Confira o SHA-256 exibido acima antes de executar.</p>
+    <p><strong>Assinatura de código:</strong> o instalador ${escapeHtml(version)} desta página <strong>não é assinado digitalmente</strong>. A candidatura do Banana Ani à SignPath Foundation foi analisada e não aprovada; o projeto não tem certificado de assinatura de código. O Windows SmartScreen pode exibir um aviso na primeira execução — confira o SHA-256 exibido acima antes de executar. Se uma assinatura for obtida no futuro, o status será atualizado nesta página.</p>
   </section>
 
   <footer>Repositório de atualizações: <a href="https://github.com/${escapeHtml(repo)}">github.com/${escapeHtml(repo)}</a></footer>
@@ -326,7 +326,7 @@ Repositório público de distribuição das atualizações do Banana Ani.
 - **Página de status:** ${pagesUrl}
 - **Instaladores:** [GitHub Releases](https://github.com/${repo}/releases)
 
-Os arquivos \`latest.json\` e \`index.html\` desta branch são gerados automaticamente por \`server/publish-github.mjs\`; não edite à mão. O instalador fica no GitHub Releases (o git/GitHub Pages tem limite de 100 MiB por arquivo). O Banana Ani usa a SignPath Foundation para assinatura de código (inscrição em análise); enquanto a aprovação não sai, o instalador não é assinado digitalmente e o Windows SmartScreen pode avisar na primeira execução — confira sempre o SHA-256 publicado em \`latest.json\`.
+Os arquivos \`latest.json\` e \`index.html\` desta branch são gerados automaticamente por \`server/publish-github.mjs\`; não edite à mão. O instalador fica no GitHub Releases (o git/GitHub Pages tem limite de 100 MiB por arquivo). O instalador não é assinado digitalmente: a candidatura do Banana Ani à SignPath Foundation foi analisada e não aprovada, e o projeto não tem certificado de assinatura de código. O Windows SmartScreen pode avisar na primeira execução — confira sempre o SHA-256 publicado em \`latest.json\`.
 `;
 }
 
@@ -599,3 +599,5 @@ const invokedDirectly =
 if (invokedDirectly) {
   void main();
 }
+
+export { buildLandingHtml, buildPagesReadme };

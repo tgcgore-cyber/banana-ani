@@ -11,7 +11,7 @@ URLs públicas da versão 1.4.5:
 | Release `v1.4.5` | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5` |
 | Instalador | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.4.5/BananaAni-Setup-1.4.5.exe` |
 
-> O instalador 1.4.5 **não é assinado digitalmente**; a assinatura via SignPath Foundation está pendente de aprovação. A página pública e o manifesto exibem o SHA-256 e o aviso de SmartScreen. Veja [`../docs/SIGNPATH.md`](../docs/SIGNPATH.md).
+> O instalador 1.4.5 **não é assinado digitalmente**: a candidatura à SignPath Foundation foi analisada e não aprovada, e o projeto segue sem certificado de assinatura. A página pública e o manifesto exibem o SHA-256 e o aviso de SmartScreen. Veja [`../docs/SIGNPATH.md`](../docs/SIGNPATH.md).
 
 ## Arquivos
 

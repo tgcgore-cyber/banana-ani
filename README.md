@@ -31,7 +31,7 @@ Get-FileHash .\BananaAni-Setup-1.4.5.exe -Algorithm SHA256
 
 O instalador é em português do Brasil, instala por usuário (sem exigir administrador), cria atalhos no Menu Iniciar e opcionalmente na Área de Trabalho, registra um desinstalador e grava o marcador `bananaani-install.json` na pasta de instalação. O destino padrão é `%LOCALAPPDATA%\Programs\Banana Ani`.
 
-> **Aviso de assinatura:** o instalador e o `BananaAni.exe` **ainda não são assinados digitalmente**. A inscrição no SignPath Foundation foi enviada e aguarda análise/aprovação externa — veja [Code signing policy](#code-signing-policy-política-de-assinatura-de-código). Até a aprovação, o Windows SmartScreen pode exibir um aviso na primeira execução (“Mais informações” → “Executar assim mesmo”); confira o SHA-256 publicado aqui, na página de atualizações e no `latest.json` antes de executar.
+> **Aviso de assinatura:** o instalador e o `BananaAni.exe` **não são assinados digitalmente**. A candidatura do projeto à SignPath Foundation foi analisada e **não aprovada** (o programa exige mais visibilidade/adoção pública); o projeto segue sem certificado de assinatura — veja [Code signing policy](#code-signing-policy-política-de-assinatura-de-código). O Windows SmartScreen pode exibir um aviso na primeira execução (“Mais informações” → “Executar assim mesmo”); confira o SHA-256 publicado aqui, na página de atualizações e no `latest.json` antes de executar.
 
 ### Primeiro uso
 
@@ -127,12 +127,11 @@ Todos podem ser alterados em **Configurações → Atalhos de teclado do player*
 
 ## Code signing policy (política de assinatura de código)
 
-**Free code signing provided by SignPath.io, certificate by SignPath Foundation.**
+**Status atual (1.4.5): sem assinatura de código.** O `BananaAni-Setup-1.4.5.exe` e o `BananaAni.exe` **não têm assinatura Authenticode**. A candidatura do Banana Ani à SignPath Foundation foi analisada e **não aprovada** em dezembro de 2026: o programa Foundation exige um nível de visibilidade e adoção pública que o projeto ainda não tem (a resposta da SignPath não questiona a qualidade do projeto). O Banana Ani pode se candidatar novamente no futuro, depois de ganhar mais reconhecimento, ou usar um certificado/plano pago de assinatura de código; **não há assinatura prevista ou prometida**. Enquanto isso, o Windows SmartScreen pode alertar na primeira execução; os hashes SHA-256 publicados no README, na página de atualizações e no `latest.json` são a referência de integridade.
 
-- **Status atual (1.4.5):** a inscrição no SignPath Foundation **foi enviada e aguarda análise; ainda não foi aprovada**. Por isso `BananaAni-Setup-1.4.5.exe` e `BananaAni.exe` não levam assinatura Authenticode nesta versão. O SmartScreen pode alertar na primeira execução; os hashes SHA-256 publicados no README, na página de atualizações e no `latest.json` são a referência de integridade.
-- **Papéis do time:** `tgcgore-cyber` acumula os papéis de *Committer*, *Reviewer* e *Approver* (projeto de mantenedor único). A aprovação de cada build assinado será manual.
+- **Papéis do time:** `tgcgore-cyber` é o mantenedor único (autoria, revisão e publicação).
 - **Privacidade:** veja [`docs/PRIVACY.md`](docs/PRIVACY.md). O aplicativo não tem telemetria nem servidores próprios de dados.
-- **Build verificável:** o workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) (GitHub Actions, `windows-latest`) roda typecheck, testes unitários, empacota o app e gera `BananaAni-Setup-<versão>.exe` com SHA-256 como artifact — por enquanto **sem assinatura**. Após a aprovação da SignPath, a assinatura Authenticode será feita nesse fluxo; confirme o MFA ativo na conta GitHub e na conta SignPath. O roteiro completo, requisitos e status estão em [`docs/SIGNPATH.md`](docs/SIGNPATH.md).
+- **Build verificável:** o workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) (GitHub Actions, `windows-latest`) roda typecheck, testes unitários, empacota o app e gera `BananaAni-Setup-<versão>.exe` com SHA-256 como artifact — **sem assinatura**. Se um certificado de assinatura for obtido no futuro, a assinatura será feita nesse fluxo e o status será atualizado aqui. O histórico da candidatura, os motivos da recusa e as opções estão em [`docs/SIGNPATH.md`](docs/SIGNPATH.md).
 - **Licença:** todo o código próprio é MIT, sem componentes proprietários ou duplo licenciamento comercial. Binários de runtime (Electron/Chromium) são dependências open source não assinadas pelo projeto.
 
 ## Privacidade e segurança
@@ -202,7 +201,7 @@ release/        artefatos gerados localmente (ignorado pelo Git; nunca versionar
 
 | Limitação | Motivo | Alternativa |
 | --- | --- | --- |
-| Aviso do SmartScreen | Instalador/executável ainda sem assinatura Authenticode (inscrição SignPath Foundation enviada, aguardando aprovação) | Conferir o SHA-256 publicado antes de executar; a assinatura será adicionada ao build em CI após aprovação e configuração na SignPath |
+| Aviso do SmartScreen | Instalador/executável sem assinatura Authenticode (candidatura à SignPath Foundation não aprovada; projeto segue sem certificado) | Conferir o SHA-256 publicado antes de executar; “Mais informações” → “Executar assim mesmo” apenas após conferir. Não há previsão de assinatura até que um certificado seja obtido |
 | Hospedagem própria | O caminho público padrão é GitHub Pages + Releases | Use o servidor local opcional atrás de proxy HTTPS com `--public-base-url https://...` ou configure outro servidor compatível em Configurações |
 | Capítulos de fontes externas não compatíveis | O leitor integrado cobre Tomato Animes e MangaDex; NineManga BR e MangaLivre não têm contrato de páginas implementado | O capítulo exibe aviso claro e o botão “Abrir página da fonte” quando a obra informa o link |
 | Busca textual remota | O endpoint de busca oficial não retorna resultados consistentes por consulta textual | O app indexa o catálogo em SQLite e busca localmente por título, gênero e autor |

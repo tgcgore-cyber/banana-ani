@@ -1,8 +1,10 @@
-# Assinatura de código — SignPath Foundation (preparação)
+# Assinatura de código — SignPath Foundation (candidatura não aprovada)
 
-**Estado após a publicação da versão 1.4.5 (26/12/2026 UTC):** o código está público em [tgcgore-cyber/banana-ani](https://github.com/tgcgore-cyber/banana-ani) (branch `main`) e a release 1.4.5 foi publicada em [tgcgore-cyber/banana-ani-updates](https://github.com/tgcgore-cyber/banana-ani-updates), com instalador, [página pública](https://tgcgore-cyber.github.io/banana-ani-updates/) e [manifesto](https://tgcgore-cyber.github.io/banana-ani-updates/latest.json). A inscrição no SignPath Foundation **foi enviada pelo mantenedor em 26/12/2026 (UTC) e aguarda análise; ainda não há aprovação**. O fluxo de build em CI foi criado em [`.github/workflows/build.yml`](../.github/workflows/build.yml) e gera o instalador sem assinatura como artifact. O instalador `BananaAni-Setup-1.4.5.exe` e o executável `BananaAni.exe` **não são assinados digitalmente**. O Windows SmartScreen pode exibir aviso na primeira execução; até a aprovação, os hashes SHA-256 publicados são a forma de conferir a integridade.
+**Estado em dezembro de 2026:** o código está público em [tgcgore-cyber/banana-ani](https://github.com/tgcgore-cyber/banana-ani) (branch `main`) e a release 1.4.5 foi publicada em [tgcgore-cyber/banana-ani-updates](https://github.com/tgcgore-cyber/banana-ani-updates), com instalador, [página pública](https://tgcgore-cyber.github.io/banana-ani-updates/) e [manifesto](https://tgcgore-cyber.github.io/banana-ani-updates/latest.json). A SignPath Foundation **analisou a candidatura enviada pelo mantenedor e não a aprovou** (resposta recebida em dezembro de 2026): segundo a SignPath, o programa Foundation exige mais sinais externos de confiança e visibilidade pública (adoção, comunidade, referências independentes, apoio institucional e atividade sustentada) do que o projeto tem hoje; a recusa não é uma avaliação negativa da qualidade do projeto. A SignPath incentivou continuar desenvolvendo e reaplicar quando houver mais reconhecimento, e indicou o plano pago como alternativa para assinar antes.
 
-Este documento reúne o diagnóstico de elegibilidade, o que já está pronto no repositório e o roteiro para o mantenedor concluir a inscrição no SignPath Foundation (assinatura OV gratuita para projetos open source elegíveis). A aprovação é manual, depende de dados do responsável e do repositório público, e **não é garantida** pela SignPath Foundation.
+O projeto **não tem certificado de assinatura de código**. O instalador `BananaAni-Setup-1.4.5.exe` e o executável `BananaAni.exe` **não são assinados digitalmente**. O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) continua gerando o instalador sem assinatura como artifact em CI. O Windows SmartScreen pode exibir aviso na primeira execução; os hashes SHA-256 publicados no README, na página de atualizações e no `latest.json` são a forma de conferir a integridade. README, página pública, notas da release e `latest.json` foram corrigidos para registrar a recusa e **não afirmam que o projeto usa a SignPath Foundation**.
+
+Este documento registra os requisitos avaliados, o resultado da candidatura, o que permanece pronto no repositório e as opções para o futuro.
 
 ## 1. Requisitos da SignPath Foundation × situação do projeto
 
@@ -14,63 +16,65 @@ Referência: [Condições para projetos Open Source](https://signpath.org/terms.
 | Licença OSI sem duplo licenciamento comercial | Atendido: `LICENSE` MIT para todo o código do projeto |
 | Sem componente proprietário | Atendido: somente código MIT e dependências open source (Electron, React, Vite, hls.js, lucide-react, Inter etc.) |
 | Projeto mantido | Atendido enquanto houver release/manutenção ativa pelo responsável |
-| Já lançado na forma que será assinada | **Atendido:** código público e release 1.4.5 publicada com instalador e manifesto público; o binário a ser assinado deverá ser gerado em CI com os mesmos metadados (ver seção 3) |
+| **Confiança e visibilidade pública** | **Não atendido na avaliação da SignPath Foundation (motivo da recusa):** projeto recém-publicado, com pouca adoção/visibilidade externa (estrelas, forks, contribuidores, artigos, referências ou discussões independentes, apoio institucional). A própria SignPath disse que isso não avalia a qualidade do projeto e sugeriu reaplicar após ganhar reconhecimento |
+| Já lançado na forma que será assinada | Atendido: código público e release 1.4.5 publicada com instalador e manifesto público; o fluxo de CI gera o instalador com os mesmos metadados, porém **sem assinatura** |
 | Documentado | Atendido: `README.md` descreve função, download, instalação, atualização e políticas |
 | Assinar apenas projetos/binários próprios | Atendido: instalador e app são gerados a partir deste código; binários upstream (Electron/Chromium) entram como dependências open source não assinadas, permitido pelas regras |
 | Não ser ferramenta de hacking | Atendido: usa a API oficial do Tomato Animes com a conta do próprio usuário; não contorna hCaptcha nem proteções |
 | Privacidade e segurança | Atendido: `docs/PRIVACY.md` descreve dados locais e conexões; sem telemetria; backup não inclui token/sessão |
 | Anunciar mudanças no sistema | Atendido: instalador/atalhos/registro de desinstalação documentados em `docs/BUILD.md`; desinstalação remove o programa e preserva dados |
 | Desinstalação | Atendido: Inno Setup gera `unins000.exe`; testado em builds anteriores |
-| Política de assinatura de código na página inicial | Atendido: seção “Code signing policy” no `README.md` com a frase exigida, papéis e link da política de privacidade |
-| MFA em GitHub e SignPath | **Pendente de confirmação do responsável:** manter 2FA ativo na conta GitHub `tgcgore-cyber` e confirmar MFA na conta SignPath |
-| Papéis definidos (autores, revisores, aprovadores) | Atendido para mantenedor único: `tgcgore-cyber` acumula autoria, revisão e aprovação, declarado no README |
-| Builds verificáveis a partir do código | **Fluxo criado; assinatura pendente:** o workflow em CI gera o instalador a partir do código público, confere metadados e publica SHA-256 como artifact; o artefato de CI ainda é **sem assinatura** e a SignPath entrará no fluxo após a aprovação (ver seção 3) |
-| Configuração de artefato com metadados | **Pendente de configuração no SignPath:** nome do produto “Banana Ani” e versão consistentes já estão nos metadados do instalador e do app (ver seção 4) |
+| Política de assinatura na página inicial | **Não se aplica fora do programa:** a frase exigida na candidatura (“Free code signing provided by SignPath.io, certificate by SignPath Foundation”) foi removida do README e da página pública após a recusa, para não sugerir assinatura ou vínculo atuais. O README mantém a seção “Code signing policy” com o status real sem assinatura |
+| MFA em GitHub e SignPath | **Sem pendência para a candidatura recusada:** mantenha 2FA ativo na conta GitHub `tgcgore-cyber`; se reaplicar ou contratar SignPath, confirme MFA na conta SignPath |
+| Papéis definidos (autores, revisores, aprovadores) | Mantenedor único `tgcgore-cyber` (autoria, revisão e publicação); não há aprovação de builds assinados enquanto não houver certificado |
+| Builds verificáveis a partir do código | **Atendido tecnicamente, sem assinatura:** o workflow em CI gera o instalador a partir do código público, confere metadados e publica SHA-256 como artifact; o artefato é explicitamente **sem assinatura Authenticode** |
+| Configuração de artefato com metadados | Não exigida enquanto o projeto não estiver no programa; nome do produto “Banana Ani” e versão já estão consistentes nos metadados do instalador e do app |
 
-## 2. O que já está pronto no repositório
+## 2. O que está pronto no repositório
 
 - `LICENSE` (MIT) e `package.json` com `"license": "MIT"`.
-- `README.md` com a seção **Code signing policy** contendo a frase exigida:
-  “Free code signing provided by SignPath.io, certificate by SignPath Foundation”, papéis do time e status atual sem assinatura.
+- `README.md` com a seção **Code signing policy** atualizada: **sem assinatura de código**, candidatura à SignPath Foundation não aprovada, motivo resumido e orientação para conferir o SHA-256.
 - `docs/PRIVACY.md` com dados locais, conexões de rede e contato.
-- `docs/BUILD.md` com instruções reprodutíveis de build, empacotamento, instalador e publicação.
+- `docs/BUILD.md` com instruções reprodutíveis de build, empacotamento, instalador, publicação e CI.
 - Metadados de versão:
   - `build/installer.iss`: `VersionInfoProductName=Banana Ani`, `VersionInfoProductVersion=1.4.5`, `VersionInfoCompany=Banana Ani`, `VersionInfoDescription` e `UninstallDisplayName` coerentes;
   - `BananaAni.exe`: `ProductName: Banana Ani`, `FileVersion: 1.4.5`, `CompanyName: Banana Ani` (electron-builder/metadados do Windows).
 - Instalador com desinstalador, atalhos, marcador `bananaani-install.json` e opção silenciosa documentada.
-- Publicação de atualizações por GitHub Releases + Pages com SHA-256 e aviso explícito de que o instalador ainda não é assinado. A página pública de download (`https://tgcgore-cyber.github.io/banana-ani-updates/`) e o `README.md` da branch `gh-pages` declaram que o Banana Ani usa a SignPath Foundation para assinatura de código, mantendo o aviso de que a 1.4.5 atual ainda não é assinada.
+- Publicação de atualizações por GitHub Releases + Pages com SHA-256 e aviso explícito de que o instalador não é assinado. Após a recusa da SignPath, a página pública de download (`https://tgcgore-cyber.github.io/banana-ani-updates/`), o `README.md` da branch `gh-pages`, as notas da release e o `latest.json` foram atualizados para registrar que a candidatura à SignPath Foundation não foi aprovada e que não há certificado de assinatura.
 - **Código público:** [`tgcgore-cyber/banana-ani`](https://github.com/tgcgore-cyber/banana-ani) (branch `main`, commit inicial `5d129c4`), 124 arquivos versionados; `release/`, `out/`, `node_modules/`, `docs/evidencias/`, `server/data/`, bancos, logs e `.env` ficam fora do repositório.
-- **Release pública 1.4.5:** [`v1.4.5`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5) com `BananaAni-Setup-1.4.5.exe` (`109.742.185` bytes, SHA-256 `BEE3B0C8B1357BD25147EC98FE1DA890543394A8EA80E21ED76924B908B53379`) e `latest.json`; [página pública](https://tgcgore-cyber.github.io/banana-ani-updates/) e [manifesto](https://tgcgore-cyber.github.io/banana-ani-updates/latest.json) ativos no GitHub Pages, com o aviso de assinatura pendente e o SHA-256. O download público foi conferido por HTTPS (`200`, tamanho e SHA-256 iguais ao artefato local).
-- **Build em CI (sem assinatura):** `.github/workflows/build.yml` roda em `windows-latest` (Node.js 26.13.1), disparado por `push` em `main`/tags `v*` e `workflow_dispatch`, com actions fixadas por SHA. Executa `npm ci`, `npm run typecheck`, `npm run test:unit`, `npm run package` (com a URL pública do manifesto e `CSC_IDENTITY_AUTO_DISCOVERY=false`), localiza ou instala o Inno Setup 6, roda `npm run installer`, confere `ProductName`/`CompanyName`/versão do instalador e do `BananaAni.exe`, grava `SHA256SUMS.txt` e `ci-build.json` (commit, run, tamanho, hash e status Authenticode) e anexa o artifact `banana-ani-windows-installer` (14 dias). O artifact é explicitamente **sem assinatura Authenticode** até a aprovação na SignPath. Validação em 26/12/2026 (UTC): [run 51881803597](https://github.com/tgcgore-cyber/banana-ani/actions/runs/51881803597), commit `76219cb`, instalador de `109.740.851` bytes, SHA-256 `f555dee829562c697714dbe7edcef617bd9c9dbcf3e491aa0102ca7c479ece48`, `signed=false` (`NotSigned`); esse hash identifica apenas o artifact de CI e não altera os hashes publicados da 1.4.5.
+- **Release pública 1.4.5:** [`v1.4.5`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5) com `BananaAni-Setup-1.4.5.exe` (`109.742.185` bytes, SHA-256 `BEE3B0C8B1357BD25147EC98FE1DA890543394A8EA80E21ED76924B908B53379`) e `latest.json`; [página pública](https://tgcgore-cyber.github.io/banana-ani-updates/) e [manifesto](https://tgcgore-cyber.github.io/banana-ani-updates/latest.json) ativos no GitHub Pages, com o aviso de que o instalador não é assinado e o SHA-256. O instalador e o hash publicado não foram alterados pela atualização de status.
+- **Build em CI (sem assinatura):** `.github/workflows/build.yml` roda em `windows-latest` (Node.js 26.13.1), disparado por `push` em `main`/tags `v*` e `workflow_dispatch`, com actions fixadas por SHA. Executa `npm ci`, `npm run typecheck`, `npm run test:unit`, `npm run package` (com a URL pública do manifesto e `CSC_IDENTITY_AUTO_DISCOVERY=false`), localiza ou instala o Inno Setup 6, roda `npm run installer`, confere `ProductName`/`CompanyName`/versão do instalador e do `BananaAni.exe`, grava `SHA256SUMS.txt` e `ci-build.json` (commit, run, tamanho, hash e status Authenticode) e anexa o artifact `banana-ani-windows-installer` (14 dias). O artifact é explicitamente **sem assinatura Authenticode**. Validação em 26/12/2026 (UTC): [run 51881803597](https://github.com/tgcgore-cyber/banana-ani/actions/runs/51881803597), commit `76219cb`, instalador de `109.740.851` bytes, SHA-256 `f555dee829562c697714dbe7edcef617bd9c9dbcf3e491aa0102ca7c479ece48`, `signed=false` (`NotSigned`); esse hash identifica apenas o artifact de CI e não altera os hashes publicados da 1.4.5.
 
-## 3. Situação da inscrição e próximos passos
+## 3. Resultado da candidatura e próximos passos
 
-Já concluído:
+A SignPath Foundation respondeu em dezembro de 2026 recusando a candidatura ao programa Foundation. Em resumo, o programa é voltado a projetos com um nível estabelecido de confiança e visibilidade pública, avaliado por sinais externos (estrelas, forks, contribuidores, artigos, referências ou discussões independentes, apoio institucional e atividade sustentada); o Banana Ani, recém-publicado, ainda não apresentava esses sinais. A mensagem ressaltou que isso não é um julgamento da qualidade do projeto, incentivou a continuar desenvolvendo e a reaplicar quando houver mais reconhecimento, e indicou o plano pago da SignPath como caminho para assinar antes.
 
-- publicação do código público e da release 1.4.5 com manifesto e página de download;
-- envio do formulário da SignPath Foundation pelo mantenedor (26/12/2026 UTC); a análise e a aprovação são manuais e externas, não garantidas;
-- criação do fluxo de build em CI (`.github/workflows/build.yml`), que gera o instalador a partir do código público como artifact **sem assinatura**.
+Consequências imediatas:
 
-Ainda pendente:
+- nenhum build atual é anunciado como assinado; o aviso de SmartScreen e a conferência de SHA-256 continuam valendo;
+- README, documentação, página pública, notas da release e `latest.json` deixam de dizer que o projeto usa a SignPath Foundation;
+- o workflow de CI continua ativo como build verificável, sem assinatura;
+- o instalador 1.4.5 publicado permanece o mesmo (tamanho, SHA-256 e URL inalterados).
 
-1. **Confirmar MFA:** manter 2FA ativo na conta GitHub `tgcgore-cyber` e confirmar que o MFA está ativo na conta SignPath (se a conta ainda não existir, criá-la com MFA após o contato da SignPath).
-2. **Acompanhar a análise da SignPath:** responder e-mails/onboarding com os dados do projeto (repositório `https://github.com/tgcgore-cyber/banana-ani`, licença MIT, página de download `https://tgcgore-cyber.github.io/banana-ani-updates/`, commit/tag da release e workflow de CI). A inscrição pode ser recusada ou exigir ajustes; não anuncie assinatura antes da aprovação.
-3. **Após a aprovação:** configurar organização/projeto/política de assinatura na SignPath, guardar o token da API apenas nos segredos do GitHub Actions e adicionar ao workflow o passo oficial de assinatura sobre o artifact gerado em CI. O instalador assinado deverá substituir o da 1.4.5 na release e gerar novo `latest.json`, SHA-256 e atualização da página (seção 6).
+Opções para o futuro (nenhuma garante aprovação ou remoção imediata do aviso do SmartScreen):
 
-O pacote 1.4.5 local e o artifact de CI sem assinatura servem como referência de build; somente o binário gerado em CI e assinado pela SignPath deve ser anunciado como assinado.
+1. **Crescer de forma orgânica e reaplicar ao Foundation:** divulgar o projeto em comunidades e canais relevantes, manter releases e documentação, atrair uso, contribuições e referências independentes; reaplicar quando houver sinais reais de adoção. Evite comprar ou inflar estrelas/engajamento.
+2. **Contratar assinatura paga:** avaliar o plano pago da SignPath (<https://docs.signpath.io/change-subscription>) ou um certificado de assinatura de código OV/EV de uma autoridade certificadora reconhecida. Envolve custo recorrente e configuração de identidade/segredos conforme o provedor; a reputação no SmartScreen é construída com o tempo.
+3. **Não usar certificado autoassinado como solução:** ele não é confiável em outros computadores sem instalação manual do certificado e não reduz o aviso do SmartScreen para os usuários.
+4. **Preparação já pronta:** o fluxo de CI e os metadados consistentes podem receber o passo de assinatura quando houver um certificado (seção 6).
 
-## 4. Configuração prevista no SignPath (após o onboarding)
+## 4. Configuração prevista no SignPath (condicional: só após aprovação futura ou contratação)
 
-- **Organização/projeto:** `banana-ani`, repositório `tgcgore-cyber/banana-ani-updates` ou `tgcgore-cyber/banana-ani` conforme orientação do onboarding (o artefato a assinar é o instalador gerado pelo CI).
+- **Organização/projeto:** `banana-ani`, repositório `tgcgore-cyber/banana-ani-updates` ou `tgcgore-cyber/banana-ani` conforme orientação do provedor (o artefato a assinar é o instalador gerado pelo CI).
 - **Artefato principal:** `BananaAni-Setup-*.exe` (nosso build Inno Setup). O `BananaAni.exe` empacotado é o runtime Electron renomeado com nossos metadados; a decisão de também assiná-lo (ou manter apenas o instalador assinado e os binários upstream não assinados) deve ser confirmada com a SignPath Foundation.
 - **Restrições de metadados:** exigir `ProductName = Banana Ani` e a mesma versão de produto em todos os binários assinados do build (já preenchidos em `build/installer.iss` e no `electron-builder.yml`).
 - **Política de assinatura:** aprovação manual por release (papel de *approver*: `tgcgore-cyber`), a partir do workflow do GitHub Actions.
 - **Segredos/CI:** guardar tokens do SignPath somente nos segredos do GitHub Actions (nunca no repositório). Usar a GitHub Action oficial de submissão de pedido de assinatura (conectada à conta SignPath) e publicar o instalador **assinado** antes de gerar `latest.json`/SHA-256.
 - **Verificação pós-assinatura:** `Get-AuthenticodeSignature` deve reportar `Valid` e `SignerCertificate.Subject` contendo `SignPath Foundation`; atualizar hashes no README e no manifesto.
 
-## 5. Texto-base da inscrição enviada (em inglês)
+## 5. Texto-base da candidatura recusada (em inglês)
 
-O rascunho abaixo serviu de base para o formulário; o mantenedor concluiu e enviou os campos obrigatórios (incluindo Reputation, Code of Conduct e consentimento de dados).
+O rascunho abaixo serviu de base para o formulário; o mantenedor concluiu e enviou os campos obrigatórios (incluindo Reputation, Code of Conduct e consentimento de dados). A candidatura foi recusada em dezembro de 2026; o texto fica como registro histórico e não deve ser publicado como declaração atual.
 
 > **Project:** Banana Ani 1.4.5 — unofficial Windows desktop client (Electron/React) for browsing the Tomato Animes catalog, playing episodes and reading manga. Tagline: “animes e mangás no PC”. Source: https://github.com/tgcgore-cyber/banana-ani (MIT). Downloads/updates: https://github.com/tgcgore-cyber/banana-ani-updates (GitHub Releases + Pages manifest).
 >
@@ -82,10 +86,10 @@ O rascunho abaixo serviu de base para o formulário; o mantenedor concluiu e env
 >
 > **Privacy/security:** no telemetry, no project-operated servers; data stays local in `%APPDATA%\Banana Ani`; the app only talks to the official Tomato Animes API, MangaDex (when reading MangaDex chapters), hCaptcha (official login), and GitHub for update checks/downloads. Tokens are never included in backups/diagnostics. Uninstaller included. No malware, no hacking/security-circumvention features. Code signing policy and privacy policy are linked from the repository home page.
 
-## 6. Depois da aprovação
+## 6. Se uma assinatura for obtida no futuro
 
-1. Configurar organização/projeto/política na SignPath conforme o onboarding e adicionar ao workflow de CI o passo oficial de assinatura usando segredos do GitHub Actions (nunca gravar tokens no repositório).
-2. Rodar a release pelo pipeline assinado e conferir `Get-AuthenticodeSignature` (`Valid`, certificado da SignPath Foundation) e o timestamp.
-3. Publicar o instalador assinado como `BananaAni-Setup-<versão>.exe` e regenerar `latest.json` com o novo SHA-256/tamanho.
-4. Atualizar o status em `README.md`, `docs/SIGNPATH.md` e na página pública de atualizações (remover o aviso de “sem assinatura”).
+1. Configurar organização/projeto/política no provedor (SignPath Foundation, se reaplicar e for aprovado, ou SignPath pago/autoridade certificadora) e adicionar ao workflow de CI o passo oficial de assinatura usando segredos do GitHub Actions (nunca gravar tokens no repositório).
+2. Rodar a release pelo pipeline assinado e conferir `Get-AuthenticodeSignature` (`Valid`, certificado do provedor; na Fundação, `SignPath Foundation`) e o timestamp.
+3. Publicar o instalador assinado, preferencialmente em uma nova versão, como `BananaAni-Setup-<versão>.exe` e regenerar `latest.json` com o novo SHA-256/tamanho.
+4. Atualizar o status em `README.md`, `docs/SIGNPATH.md`, notas da release e na página pública de atualizações (remover o aviso de “sem assinatura”).
 5. Lembrar que a reputação do certificado no SmartScreen é construída com o tempo; a assinatura OV/Fundação reduz o alerta, mas não garante sua ausência imediata em todos os computadores.

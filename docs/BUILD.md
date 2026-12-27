@@ -294,7 +294,7 @@ Endpoints, flags e variáveis `BANANAANI_UPDATE_*`/`BANANAANI_PUBLIC_BASE_URL` e
 
 O build 1.4.5 **não tem assinatura Authenticode**. O Windows SmartScreen pode avisar na primeira execução; o usuário deve conferir o SHA-256 publicado no README, na página de atualizações e no `latest.json` (“Mais informações” → “Executar assim mesmo” apenas após conferir).
 
-A inscrição no **SignPath Foundation** foi enviada e aguarda análise (ainda não aprovada). O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) gera o instalador em CI **sem assinatura** como artifact; a assinatura será adicionada ao fluxo após a aprovação. Requisitos, status e próximos passos estão em [`SIGNPATH.md`](SIGNPATH.md). Não anuncie builds como assinados antes de `Get-AuthenticodeSignature` retornar `Valid` com o certificado da SignPath Foundation.
+A candidatura no **SignPath Foundation** foi analisada e **não aprovada** em dezembro de 2026 (o programa exige mais visibilidade/adoção pública). O projeto **não tem certificado de assinatura de código**. O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) continua gerando o instalador em CI **sem assinatura** como artifact; não anuncie builds como assinados enquanto um certificado não for obtido. Requisitos, motivo da recusa e opções estão em [`SIGNPATH.md`](SIGNPATH.md). Não anuncie builds como assinados antes de `Get-AuthenticodeSignature` retornar `Valid` com o certificado do provedor.
 
 ## 11. Build em CI (GitHub Actions)
 
@@ -306,7 +306,7 @@ O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) roda 
 4. confere `ProductName`, `CompanyName` e versão do instalador e do `BananaAni.exe`; grava `release/ci-build.json` (commit, run, tamanho, SHA-256 e status Authenticode) e `release/SHA256SUMS.txt`;
 5. anexa o artifact `banana-ani-windows-installer` (retenção de 14 dias) com o instalador, `SHA256SUMS.txt` e `ci-build.json`.
 
-O build de CI é **sem assinatura Authenticode** até a aprovação na SignPath; o SHA-256 gerado em CI identifica aquele artifact e não altera os hashes publicados da 1.4.5 (build local de referência). Para disparar e baixar o artifact:
+O build de CI é **sem assinatura Authenticode**; o SHA-256 gerado em CI identifica aquele artifact e não altera os hashes publicados da 1.4.5 (build local de referência). Para disparar e baixar o artifact:
 
 ```powershell
 gh workflow run build.yml
@@ -348,7 +348,7 @@ Depois, seguindo as seções 5–7:
 | `Inno Setup 6 (ISCC.exe) não encontrado` | Inno Setup não instalado ou fora dos caminhos padrão | Instale o Inno Setup 6 ou defina `INNO_SETUP_ISCC` com o caminho do `ISCC.exe` |
 | `Pacote não encontrado em ... (BananaAni.exe ausente)` | `npm run package` não foi executado ou a pasta não corresponde | Gere o pacote e ajuste `BANANAANI_UNPACKED_DIR` |
 | `npm run package` sem override quer gravar em `release/win-unpacked` | Saída padrão do electron-builder | Use `--config.directories.output=<pasta temporária>` e copie para uma pasta nova |
-| SmartScreen exibe aviso azul | Executável/instalador sem assinatura Authenticode | Confira o SHA-256; “Mais informações” → “Executar assim mesmo”. A assinatura depende da aprovação SignPath |
+| SmartScreen exibe aviso azul | Executável/instalador sem assinatura Authenticode | Confira o SHA-256; “Mais informações” → “Executar assim mesmo”. A candidatura à SignPath Foundation não foi aprovada; não há certificado de assinatura |
 | `package.json` e `installer.iss` divergem na versão | Versão não atualizada nos dois lugares | Atualize `package.json`, `package-lock.json`, `build/installer.iss` e constantes do app antes do build |
 | `gh` não autenticado ou falha na release | Falta login ou permissão de escrita | `gh auth login`; confirme `gh auth status` e o repositório público de atualizações |
 | `O instalador deve se chamar BananaAni-Setup-<versão>.exe` | Nome do arquivo diferente da versão informada | Renomeie/copie o instalador ou corrija `--version`; o script nunca envia arquivo fora do padrão |

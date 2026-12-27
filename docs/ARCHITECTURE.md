@@ -121,7 +121,7 @@ docs/          arquitetura, build, paridade, testes, privacidade, SignPath
 
 - **GitHub (padrão):** `server/publish-github.mjs` cria/atualiza a release `v<versão>` com `BananaAni-Setup-<versão>.exe` + `latest.json`, grava `latest.json`, `index.html` e `README.md` no branch `gh-pages` e aguarda o Pages servir o manifesto. O repositório padrão é `tgcgore-cyber/banana-ani-updates`.
 - **Servidor local (opcional):** `server/update-server.mjs` em Node puro, loopback `127.0.0.1:47820`, com `server/publish.mjs` para publicação atômica. Detalhes em [`server/README.md`](../server/README.md).
-- **Integridade:** o instalador é publicado antes do manifesto; `latest.json` carrega tamanho e SHA-256 do instalador; a página pública exibe o hash e o aviso de assinatura pendente.
+- **Integridade:** o instalador é publicado antes do manifesto; `latest.json` carrega tamanho e SHA-256 do instalador; a página pública exibe o hash e o aviso de que o instalador não é assinado (candidatura à SignPath Foundation não aprovada).
 
 ## 8. Segurança e privacidade
 
@@ -129,4 +129,4 @@ docs/          arquitetura, build, paridade, testes, privacidade, SignPath
 - Downloads de atualização exigem HTTPS (HTTP só em loopback de teste), validam redirecionamentos, limitam o instalador a 512 MiB e descartam o arquivo se tamanho/hash divergirem.
 - O servidor local recusa nomes de arquivo fora do padrão `BananaAni-Setup-<versão>.exe`, com `..` ou separadores, e escuta fora de loopback somente com URL pública HTTPS.
 - Sem telemetria ou servidores próprios de dados. Conexões de rede e dados locais estão detalhados em [`PRIVACY.md`](PRIVACY.md).
-- **Assinatura de código:** instalador 1.4.5 ainda sem assinatura Authenticode; inscrição no SignPath Foundation enviada e aguardando aprovação, com build em CI (`.github/workflows/build.yml`) gerando instalador sem assinatura como artifact; detalhes em [`SIGNPATH.md`](SIGNPATH.md).
+- **Assinatura de código:** instalador 1.4.5 sem assinatura Authenticode; candidatura à SignPath Foundation analisada e não aprovada (baixa visibilidade pública); o workflow de CI gera artefato sem assinatura. Detalhes em [`SIGNPATH.md`](SIGNPATH.md).
