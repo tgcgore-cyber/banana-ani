@@ -271,12 +271,12 @@ O `server/publish-github.mjs`:
 1. valida a versão e exige que o instalador se chame `BananaAni-Setup-<versão>.exe`, exista, não esteja vazio e tenha até 512 MiB;
 2. calcula tamanho e SHA-256 em streaming (o arquivo de origem não é alterado);
 3. confere o login do `gh` e o GitHub Pages (ativa a fonte na branch `gh-pages` se ainda não existir);
-4. cria/atualiza a release `v<versão>` com `BananaAni-Setup-<versão>.exe` e `latest.json`, marcada como latest;
+4. cria/atualiza a release `v<versão>` com `BananaAni-Setup-<versão>.exe`, `latest.json` e `SHA256SUMS.txt`, marcada como latest;
 5. confere a URL pública do asset via `HEAD`/`Range` HTTPS até o host final e o `Content-Length`;
 6. grava `latest.json`, `index.html` e `README.md` no branch `gh-pages` pela Contents API;
 7. aguarda o Pages servir o manifesto novo com os mesmos `version`, `url`, `sha256`, `size`, `publishedAt` e `notes` (polling de 4 s, limite de 180 s) antes de retornar sucesso.
 
-Reexecutar a mesma versão é idempotente: os assets são reenviados com `--clobber`, a release é editada e o Pages é regravado. A página pública gerada exibe o SHA-256 e o aviso de que o instalador ainda não é assinado. Opções completas em [`server/README.md`](../server/README.md).
+Reexecutar a mesma versão é idempotente: os assets são reenviados com `--clobber`, a release é editada e o Pages é regravado. A página pública gerada exibe o SHA-256, o link para `SHA256SUMS.txt`, o passo a passo do SmartScreen e o aviso de que o instalador não é assinado. Opções completas em [`server/README.md`](../server/README.md).
 
 ### Servidor local opcional
 
@@ -292,7 +292,9 @@ Endpoints, flags e variáveis `BANANAANI_UPDATE_*`/`BANANAANI_PUBLIC_BASE_URL` e
 
 ## 10. Assinatura de código
 
-O build 1.4.5 **não tem assinatura Authenticode**. O Windows SmartScreen pode avisar na primeira execução; o usuário deve conferir o SHA-256 publicado no README, na página de atualizações e no `latest.json` (“Mais informações” → “Executar assim mesmo” apenas após conferir).
+O build 1.4.5 **não tem assinatura Authenticode**. O Windows SmartScreen pode avisar na primeira execução; o usuário deve conferir o SHA-256 publicado no README, na página de atualizações, no `latest.json` e no `SHA256SUMS.txt` da release (“Mais informações” → “Executar assim mesmo” apenas após conferir). A página pública e o README trazem o passo a passo desse aviso.
+
+Sem assinatura, a verificação de integridade e origem é reforçada por: hashes SHA-256 publicados em múltiplos lugares; arquivo `SHA256SUMS.txt` na release; build em CI a partir do código público; e atestação de proveniência do GitHub (`gh attestation verify`) para o instalador gerado pelo workflow de CI. A atestação comprova que o arquivo foi produzido por aquele workflow/commit no GitHub, mas **não substitui a assinatura Authenticode** e não é emitida para o instalador 1.4.5 publicado (gerado localmente).
 
 A candidatura no **SignPath Foundation** foi analisada e **não aprovada** em dezembro de 2026 (o programa exige mais visibilidade/adoção pública). O projeto **não tem certificado de assinatura de código**. O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) continua gerando o instalador em CI **sem assinatura** como artifact; não anuncie builds como assinados enquanto um certificado não for obtido. Requisitos, motivo da recusa e opções estão em [`SIGNPATH.md`](SIGNPATH.md). Não anuncie builds como assinados antes de `Get-AuthenticodeSignature` retornar `Valid` com o certificado do provedor.
 
@@ -304,15 +306,17 @@ O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) roda 
 2. `npm run package` com `BANANAANI_UPDATE_URL=https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` e `CSC_IDENTITY_AUTO_DISCOVERY=false`;
 3. localiza o Inno Setup 6 do runner (ou instala via Chocolatey) e executa `npm run installer`;
 4. confere `ProductName`, `CompanyName` e versão do instalador e do `BananaAni.exe`; grava `release/ci-build.json` (commit, run, tamanho, SHA-256 e status Authenticode) e `release/SHA256SUMS.txt`;
-5. anexa o artifact `banana-ani-windows-installer` (retenção de 14 dias) com o instalador, `SHA256SUMS.txt` e `ci-build.json`.
+5. gera a atestação de proveniência do GitHub (`actions/attest-build-provenance`) para `release/BananaAni-Setup-*.exe`;
+6. anexa o artifact `banana-ani-windows-installer` (retenção de 14 dias) com o instalador, `SHA256SUMS.txt` e `ci-build.json`.
 
-O build de CI é **sem assinatura Authenticode**; o SHA-256 gerado em CI identifica aquele artifact e não altera os hashes publicados da 1.4.5 (build local de referência). Para disparar e baixar o artifact:
+O build de CI é **sem assinatura Authenticode**; o SHA-256 gerado em CI identifica aquele artifact e não altera os hashes publicados da 1.4.5 (build local de referência). A atestação de proveniência vale para o artefato gerado pelo workflow (não para o instalador 1.4.5 local) e pode ser conferida com `gh`:
 
 ```powershell
 gh workflow run build.yml
 gh run list --workflow build.yml --limit 1
 gh run watch <run-id>
 gh run download <run-id> -n banana-ani-windows-installer -D ci-artifact
+gh attestation verify "ci-artifact\BananaAni-Setup-1.4.5.exe" --repo tgcgore-cyber/banana-ani
 ```
 
 ## 12. Checklist de reconstrução a partir do zero

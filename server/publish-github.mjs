@@ -241,7 +241,7 @@ function ensureRelease(repo, tag, version, files, notesFile, log) {
   return ghApi(`repos/${repo}/releases/tags/${encodeURIComponent(tag)}`);
 }
 
-function buildLandingHtml({ repo, version, notes, sha256, size, publishedAt, assetUrl, tag, tagUrl, manifestUrl }) {
+function buildLandingHtml({ repo, version, notes, sha256, size, publishedAt, assetUrl, checksumUrl, tag, tagUrl, manifestUrl }) {
   const lines = String(notes || '')
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -269,6 +269,8 @@ function buildLandingHtml({ repo, version, notes, sha256, size, publishedAt, ass
   h1 { font-size: 30px; line-height: 1.2; margin: 22px 0 6px; letter-spacing: -0.5px; }
   h2 { font-size: 16px; margin: 0 0 10px; }
   p { margin: 0 0 10px; color: #c9ccd2; }
+  ol { margin: 0 0 10px 20px; color: #c9ccd2; }
+  li { margin-bottom: 4px; }
   .sub { color: #9a9fa8; margin-bottom: 26px; }
   .card { background: #141518; border: 1px solid #24272d; border-radius: 10px; padding: 20px; margin: 16px 0; }
   .btn { display: inline-block; background: #f5c518; color: #171204; text-decoration: none; font-weight: 600; padding: 11px 18px; border-radius: 7px; margin: 4px 0 8px; }
@@ -294,6 +296,7 @@ function buildLandingHtml({ repo, version, notes, sha256, size, publishedAt, ass
       <dt>Versão</dt><dd>${escapeHtml(version)}</dd>
       <dt>Tamanho</dt><dd>${escapeHtml(size)} bytes (${escapeHtml(humanBytes(size))})</dd>
       <dt>SHA-256</dt><dd><code>${escapeHtml(sha256)}</code></dd>
+      <dt>Checksums</dt><dd><a href="${escapeHtml(checksumUrl)}">SHA256SUMS.txt</a></dd>
       <dt>Publicado em</dt><dd>${escapeHtml(dateText)}</dd>
       <dt>Release</dt><dd><a href="${escapeHtml(tagUrl)}">${escapeHtml(tag)}</a></dd>
       <dt>Manifesto</dt><dd><a href="${escapeHtml(manifestUrl)}">latest.json</a></dd>
@@ -303,11 +306,22 @@ function buildLandingHtml({ repo, version, notes, sha256, size, publishedAt, ass
   ${notesHtml}
 
   <section class="card">
+    <h2>O Windows avisou que o app não é reconhecido?</h2>
+    <p>O instalador ${escapeHtml(version)} <strong>não tem assinatura digital (Authenticode)</strong>: a candidatura do Banana Ani à SignPath Foundation foi analisada e não aprovada, e o projeto não tem certificado de assinatura de código. Por isso o Windows SmartScreen pode exibir “O Windows protegeu o computador” na primeira execução; o aviso não significa que o arquivo está infectado.</p>
+    <p><strong>Antes de executar, confira o SHA-256.</strong> No Windows, abra o PowerShell na pasta do arquivo baixado e rode:</p>
+    <p><code>Get-FileHash .\\BananaAni-Setup-${escapeHtml(version)}.exe -Algorithm SHA256</code></p>
+    <p>O resultado deve ser exatamente <code>${escapeHtml(sha256)}</code>. O mesmo hash está no arquivo <a href="${escapeHtml(checksumUrl)}">SHA256SUMS.txt</a> publicado na release.</p>
+    <p>Se o hash coincidir e você quiser instalar:</p>
+    <ol>
+      <li>No aviso do SmartScreen, clique em <strong>Mais informações</strong>.</li>
+      <li>Confira o nome do arquivo e clique em <strong>Executar assim mesmo</strong>.</li>
+    </ol>
+    <p>O código-fonte é público em <a href="https://github.com/tgcgore-cyber/banana-ani">github.com/tgcgore-cyber/banana-ani</a> e o build é feito pelo GitHub Actions. Se o hash não coincidir ou você não quiser instalar um aplicativo sem assinatura, não execute o arquivo. Se uma assinatura for obtida no futuro, o status será atualizado nesta página.</p>
+  </section>
+
+  <section class="card">
     <h2>Como o Banana Ani se atualiza</h2>
     <p>O aplicativo instalado consulta o manifesto <code>latest.json</code> por HTTPS, baixa o instalador desta página, confere tamanho e SHA-256, instala em silêncio e reabre na versão nova. Seus dados locais são preservados.</p>
-    <p>Para conferir o arquivo baixado no Windows:</p>
-    <p><code>Get-FileHash .\\BananaAni-Setup-${escapeHtml(version)}.exe -Algorithm SHA256</code></p>
-    <p><strong>Assinatura de código:</strong> o instalador ${escapeHtml(version)} desta página <strong>não é assinado digitalmente</strong>. A candidatura do Banana Ani à SignPath Foundation foi analisada e não aprovada; o projeto não tem certificado de assinatura de código. O Windows SmartScreen pode exibir um aviso na primeira execução — confira o SHA-256 exibido acima antes de executar. Se uma assinatura for obtida no futuro, o status será atualizado nesta página.</p>
   </section>
 
   <footer>Repositório de atualizações: <a href="https://github.com/${escapeHtml(repo)}">github.com/${escapeHtml(repo)}</a></footer>
@@ -326,7 +340,7 @@ Repositório público de distribuição das atualizações do Banana Ani.
 - **Página de status:** ${pagesUrl}
 - **Instaladores:** [GitHub Releases](https://github.com/${repo}/releases)
 
-Os arquivos \`latest.json\` e \`index.html\` desta branch são gerados automaticamente por \`server/publish-github.mjs\`; não edite à mão. O instalador fica no GitHub Releases (o git/GitHub Pages tem limite de 100 MiB por arquivo). O instalador não é assinado digitalmente: a candidatura do Banana Ani à SignPath Foundation foi analisada e não aprovada, e o projeto não tem certificado de assinatura de código. O Windows SmartScreen pode avisar na primeira execução — confira sempre o SHA-256 publicado em \`latest.json\`.
+Os arquivos \`latest.json\` e \`index.html\` desta branch são gerados automaticamente por \`server/publish-github.mjs\`; não edite à mão. O instalador fica no GitHub Releases (o git/GitHub Pages tem limite de 100 MiB por arquivo). O instalador não é assinado digitalmente: a candidatura do Banana Ani à SignPath Foundation foi analisada e não aprovada, e o projeto não tem certificado de assinatura de código. O Windows SmartScreen pode avisar na primeira execução — confira sempre o SHA-256 publicado em \`latest.json\` (e no arquivo \`SHA256SUMS.txt\` da release) antes de executar, e veja na página pública o passo a passo caso decida instalar.
 `;
 }
 
@@ -498,6 +512,7 @@ async function main() {
     const manifestUrl = `${pages.baseUrl}latest.json`;
     const tagUrl = `https://github.com/${fullName}/releases/tag/${encodeURIComponent(tag)}`;
     const assetUrl = `https://github.com/${fullName}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(expectedName)}`;
+    const checksumUrl = `https://github.com/${fullName}/releases/download/${encodeURIComponent(tag)}/SHA256SUMS.txt`;
     const publishedAt = new Date().toISOString();
     const manifest = {
       version,
@@ -517,6 +532,7 @@ async function main() {
       size,
       publishedAt,
       assetUrl,
+      checksumUrl,
       tag,
       tagUrl,
       manifestUrl,
@@ -525,15 +541,18 @@ async function main() {
       `${notes || `Instalador do Banana Ani ${version}.`}\n\n` +
       `- Instalador: \`${expectedName}\` (${size} bytes)\n` +
       `- SHA-256: \`${sha256}\`\n` +
+      `- Checksums: ${checksumUrl}\n` +
       `- Manifesto (GitHub Pages): ${manifestUrl}\n` +
       `- Manifesto na release: https://github.com/${fullName}/releases/download/${encodeURIComponent(tag)}/latest.json\n`;
 
     const manifestFile = path.join(tmpDir, 'latest.json');
+    const checksumFile = path.join(tmpDir, 'SHA256SUMS.txt');
     const notesFile = path.join(tmpDir, 'release-notes.md');
     await fsp.writeFile(manifestFile, manifestJson, 'utf8');
+    await fsp.writeFile(checksumFile, `${sha256}  ${expectedName}\n`, 'utf8');
     await fsp.writeFile(notesFile, releaseNotes, 'utf8');
 
-    const release = ensureRelease(fullName, tag, version, [source, manifestFile], notesFile, log);
+    const release = ensureRelease(fullName, tag, version, [source, manifestFile, checksumFile], notesFile, log);
     const releaseUrl = release?.html_url || `https://github.com/${fullName}/releases/tag/${encodeURIComponent(tag)}`;
     const assetCheck = await verifyAssetUrl(assetUrl, size, log);
 
@@ -556,6 +575,7 @@ async function main() {
       tagUrl,
       releaseUrl,
       assetUrl,
+      checksumUrl,
       assetName: expectedName,
       sha256,
       size,
@@ -579,6 +599,7 @@ async function main() {
     console.log(`  Manifesto:   ${manifestUrl}`);
     console.log(`  Página:      ${pages.baseUrl}`);
     console.log(`  Instalador:  ${assetUrl}`);
+    console.log(`  Checksums:   ${checksumUrl}`);
     console.log(`  Release:     ${releaseUrl}`);
     console.log(`  Tamanho:     ${size} bytes (${humanBytes(size)})`);
     console.log(`  SHA-256:     ${sha256}`);

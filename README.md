@@ -31,7 +31,13 @@ Get-FileHash .\BananaAni-Setup-1.4.5.exe -Algorithm SHA256
 
 O instalador é em português do Brasil, instala por usuário (sem exigir administrador), cria atalhos no Menu Iniciar e opcionalmente na Área de Trabalho, registra um desinstalador e grava o marcador `bananaani-install.json` na pasta de instalação. O destino padrão é `%LOCALAPPDATA%\Programs\Banana Ani`.
 
-> **Aviso de assinatura:** o instalador e o `BananaAni.exe` **não são assinados digitalmente**. A candidatura do projeto à SignPath Foundation foi analisada e **não aprovada** (o programa exige mais visibilidade/adoção pública); o projeto segue sem certificado de assinatura — veja [Code signing policy](#code-signing-policy-política-de-assinatura-de-código). O Windows SmartScreen pode exibir um aviso na primeira execução (“Mais informações” → “Executar assim mesmo”); confira o SHA-256 publicado aqui, na página de atualizações e no `latest.json` antes de executar.
+> **Aviso de assinatura:** o instalador e o `BananaAni.exe` **não são assinados digitalmente**. A candidatura do projeto à SignPath Foundation foi analisada e **não aprovada** (o programa exige mais visibilidade/adoção pública); o projeto segue sem certificado de assinatura — veja [Code signing policy](#code-signing-policy-política-de-assinatura-de-código). O Windows SmartScreen pode exibir um aviso na primeira execução (“Mais informações” → “Executar assim mesmo”); confira o SHA-256 publicado aqui, na página de atualizações, no `latest.json` e no `SHA256SUMS.txt` da release antes de executar.
+
+Se o Windows SmartScreen exibir “O Windows protegeu o computador” ao abrir o instalador:
+
+1. Clique em **Mais informações** e confira o nome do arquivo (`BananaAni-Setup-1.4.5.exe`).
+2. No PowerShell, rode `Get-FileHash .\BananaAni-Setup-1.4.5.exe -Algorithm SHA256` e compare com o hash publicado acima (ou com [`SHA256SUMS.txt`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.4.5/SHA256SUMS.txt)).
+3. Só se o hash coincidir e você quiser instalar, clique em **Executar assim mesmo**. Se o hash não coincidir, não execute o arquivo.
 
 ### Primeiro uso
 
@@ -131,7 +137,7 @@ Todos podem ser alterados em **Configurações → Atalhos de teclado do player*
 
 - **Papéis do time:** `tgcgore-cyber` é o mantenedor único (autoria, revisão e publicação).
 - **Privacidade:** veja [`docs/PRIVACY.md`](docs/PRIVACY.md). O aplicativo não tem telemetria nem servidores próprios de dados.
-- **Build verificável:** o workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) (GitHub Actions, `windows-latest`) roda typecheck, testes unitários, empacota o app e gera `BananaAni-Setup-<versão>.exe` com SHA-256 como artifact — **sem assinatura**. Se um certificado de assinatura for obtido no futuro, a assinatura será feita nesse fluxo e o status será atualizado aqui. O histórico da candidatura, os motivos da recusa e as opções estão em [`docs/SIGNPATH.md`](docs/SIGNPATH.md).
+- **Build verificável:** o workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) (GitHub Actions, `windows-latest`) roda typecheck, testes unitários, empacota o app e gera `BananaAni-Setup-<versão>.exe` com SHA-256 como artifact — **sem assinatura**. O CI também gera uma **atestação de proveniência** (GitHub Artifact Attestations) para o instalador, que pode ser conferida com `gh attestation verify` nos builds gerados pelo workflow; isso comprova a origem no repositório, mas não substitui a assinatura Authenticode. Se um certificado de assinatura for obtido no futuro, a assinatura será feita nesse fluxo e o status será atualizado aqui. O histórico da candidatura, os motivos da recusa e as opções estão em [`docs/SIGNPATH.md`](docs/SIGNPATH.md).
 - **Licença:** todo o código próprio é MIT, sem componentes proprietários ou duplo licenciamento comercial. Binários de runtime (Electron/Chromium) são dependências open source não assinadas pelo projeto.
 
 ## Privacidade e segurança

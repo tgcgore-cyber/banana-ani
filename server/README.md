@@ -20,7 +20,7 @@ URLs públicas da versão 1.4.5:
 | `update-server.mjs` | Servidor HTTP opcional: CLI (`--host`, `--port`, `--data-dir`, `--public-base-url`, `--log-file`), rotas e encerramento gracioso com `server.pid` |
 | `lib.mjs` | Funções compartilhadas: normalização de versão, nome seguro `BananaAni-Setup-<versão>.exe`, validação de URL pública/base e registro interno, leitura do manifesto, publicação atômica e manifesto público |
 | `publish.mjs` | Publica um instalador no servidor local (copia para `data/releases/`, calcula SHA-256/tamanho e grava `data/latest.json` atomicamente) |
-| `publish-github.mjs` | Publica no GitHub: anexa instalador e `latest.json` à release `v<versão>`, grava `latest.json`/`index.html`/`README.md` no branch `gh-pages`, confere o asset e aguarda o Pages servir o manifesto novo |
+| `publish-github.mjs` | Publica no GitHub: anexa instalador, `latest.json` e `SHA256SUMS.txt` à release `v<versão>`, grava `latest.json`/`index.html`/`README.md` no branch `gh-pages`, confere o asset e aguarda o Pages servir o manifesto novo |
 | `install-server.ps1` | Registra o início automático no logon (`HKCU\...\Run\BananaAniUpdateServer`), inicia o servidor oculto via `wscript` e aguarda `/health` responder |
 | `uninstall-server.ps1` | Remove o registro de logon e encerra o processo registrado em `server.pid`; preserva os dados por padrão (`-PurgeData` apaga) |
 | `start-hidden.vbs` | Lançador sem janela de console usado pelo logon (`wscript.exe //B //NoLogo ...`) |
@@ -70,9 +70,9 @@ O que o script faz:
 1. valida a versão (formato `1.2.3`, com `v` opcional) e exige que o arquivo se chame `BananaAni-Setup-<versão>.exe`, exista, seja um arquivo não vazio e tenha até 512 MiB;
 2. calcula **SHA-256** e tamanho em streaming, sem alterar o instalador de origem;
 3. confere o login do `gh` e o GitHub Pages; se o Pages ainda não estiver ativo, ativa a fonte na branch `gh-pages` (`/`);
-4. cria a release `v<versão>` com `BananaAni-Setup-<versão>.exe` e `latest.json` e a marca como `--latest` (ou, se a release já existir, reenvia os assets com `--clobber` e edita a release);
+4. cria a release `v<versão>` com `BananaAni-Setup-<versão>.exe`, `latest.json` e `SHA256SUMS.txt` e a marca como `--latest` (ou, se a release já existir, reenvia os assets com `--clobber` e edita a release);
 5. verifica a URL pública do asset com `HEAD` seguindo redirecionamentos HTTPS e confere `Content-Length` (se o `HEAD` falhar, tenta `GET` com `Range: bytes=0-0`);
-6. grava `latest.json`, `index.html` e `README.md` no branch `gh-pages` pela Contents API — a página gerada exibe versão, tamanho, SHA-256, notas, links e o aviso de que o instalador ainda não é assinado;
+6. grava `latest.json`, `index.html` e `README.md` no branch `gh-pages` pela Contents API — a página gerada exibe versão, tamanho, SHA-256, link para `SHA256SUMS.txt`, notas, links, o passo a passo do SmartScreen e o aviso de que o instalador não é assinado;
 7. aguarda o GitHub Pages servir o manifesto novo com `version`, `url`, `sha256`, `size`, `notes` e `publishedAt` iguais aos recém-gravados (polling de 4 s, limite de 180 s) e só então retorna sucesso. O Pages usa `cache-control: max-age=600`; por isso o script só conclui quando o conteúdo novo já está público.
 
 Reexecutar a mesma versão é idempotente: os assets são reenviados com `--clobber`, a release é editada e o Pages é regravado. Se algo falhar depois da release, basta rodar novamente; em `HTTP 409`/`422` no Pages (outra publicação simultânea), rode de novo.
