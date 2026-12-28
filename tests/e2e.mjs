@@ -1165,7 +1165,7 @@ async function main() {
     // =====================================================================
     // E. Detalhes do anime 102: erro/retry de episódios e favoritar
     // =====================================================================
-    mock.failOnce('/season/2101/episodes', 1);
+    mock.failOnce('/v3/seasons/2101/episodes', 1);
     await win1.evaluate(() => { location.hash = '#/anime/102'; });
     await waitCountNeed('E', 'Falha ao carregar episódios exibe estado de erro', win1, '.anime-episodes .error-state', 1, { timeout: 10000 });
     await waitTextNeed('E', 'Título do erro de episódios', win1, '.anime-episodes .error-state h3', 'Não foi possível carregar');
@@ -1696,7 +1696,7 @@ async function main() {
     check('I', 'Controles de reprodução não aparecem em episódio indisponível', (await count(win1, '.player-controls')) === 0);
     await click(win1, '[data-testid="player-status-back"]');
     await waitTextNeed('I', 'Voltar do episódio indisponível abre os detalhes do anime', win1, '[data-testid="anime-title"]', 'Comédia na Escola', { timeout: 8000 });
-    mock.failOnce('/v2/anime/episode/4011/stream', 1);
+    mock.failOnce('/v3/episodes/4011/stream', 1);
     await win1.evaluate(() => { location.hash = '#/assistir/4011?anime=104'; });
     await waitCountNeed('I', 'Falha ao obter stream exibe overlay de erro', win1, '[data-testid="player-info-error"]', 1, { timeout: 15000 });
     const infoErr = await text(win1, '[data-testid="player-info-error"]');
@@ -1843,7 +1843,7 @@ async function main() {
     await click(win1, '[data-testid="profile-copy-diag"]');
     const diag = await until(async () => {
       const c = await getClipboard(app1);
-      return c && c.includes('Banana Ani 1.5.1') ? c : null;
+      return c && c.includes('Banana Ani 1.5.2') ? c : null;
     }, { timeout: 5000, interval: 120 });
     need('M', 'Diagnóstico copiado para a área de transferência', !!diag, String(diag).slice(0, 200));
     check('M', 'Diagnóstico informa modo live', diag.includes('Modo: Conta oficial (live)'), diag.slice(0, 300));
@@ -3182,7 +3182,7 @@ async function main() {
     await waitCountNeed('W', 'Configurações reabrem após recarregar para a checagem automática', win3, '[data-testid="settings-page"]', 1, { timeout: 10000 });
     await waitCountNeed('W', 'Checagem automática ao abrir exibe o banner de atualização disponível', win3, '[data-testid="app-update-banner"]', 1, { timeout: 15000 });
     const autoBannerText = await text(win3, '[data-testid="app-update-banner"]');
-    check('W', 'Banner global informa versão 1.6.0 e versão atual 1.5.1', !!autoBannerText && autoBannerText.includes('Atualização disponível') && autoBannerText.includes('1.6.0') && autoBannerText.includes('1.5.1'), autoBannerText);
+    check('W', 'Banner global informa versão 1.6.0 e versão atual 1.5.2', !!autoBannerText && autoBannerText.includes('Atualização disponível') && autoBannerText.includes('1.6.0') && autoBannerText.includes('1.5.2'), autoBannerText);
     check('W', 'Checagem automática não dispara toast', (await count(win3, '.toast-msg')) === 0, await text(win3, '.toast-msg'));
     check('W', 'Status da checagem automática é refletido em Configurações', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
     await waitCountNeed('W', 'Banner oferece abrir o download', win3, '[data-testid="update-banner-download"]', 1, { timeout: 4000 });
@@ -3195,8 +3195,8 @@ async function main() {
     check('W', 'Ver detalhes do banner abre a página de atualizações', await waitHash(win3, '#/atualizacoes', 8000), hashOf(win3.url()));
     await waitCountNeed('W', 'Página de atualizações exibe a seção do aplicativo com versão disponível', win3, '[data-testid="app-update-section"][data-status="available"]', 1, { timeout: 8000 });
     const appSecText = await text(win3, '[data-testid="app-update-section"]');
-    check('W', 'Seção do aplicativo mostra 1.6.0, versão atual 1.5.1 e notas do manifesto', !!appSecText && appSecText.includes('1.6.0') && appSecText.includes('1.5.1') && appSecText.includes('Correções e melhorias de teste.'), appSecText.slice(0, 500));
-    check('W', 'Seção do aplicativo identifica a versão instalada do Banana Ani', (await text(win3, '[data-testid="app-update-current-version"]')) === 'Banana Ani 1.5.1', await text(win3, '[data-testid="app-update-current-version"]'));
+    check('W', 'Seção do aplicativo mostra 1.6.0, versão atual 1.5.2 e notas do manifesto', !!appSecText && appSecText.includes('1.6.0') && appSecText.includes('1.5.2') && appSecText.includes('Correções e melhorias de teste.'), appSecText.slice(0, 500));
+    check('W', 'Seção do aplicativo identifica a versão instalada do Banana Ani', (await text(win3, '[data-testid="app-update-current-version"]')) === 'Banana Ani 1.5.2', await text(win3, '[data-testid="app-update-current-version"]'));
     await waitCountNeed('W', 'Seção do aplicativo oferece abrir a página de download', win3, '[data-testid="app-update-download-btn"]', 1, { timeout: 5000 });
     await clearToasts(win3);
     await click(win3, '[data-testid="app-update-download-btn"]');
@@ -3212,10 +3212,10 @@ async function main() {
     await waitUntilNeed('W', 'Botão de verificar atualizações fica habilitado para a checagem manual', async () => (await isDisabled(win3, '[data-testid="check-updates-btn"]')) === false, 6000, 120);
     await clearToasts(win3);
     await click(win3, '[data-testid="check-updates-btn"]');
-    await waitToastNeed('W', 'Checagem com versão nova exibe toast', win3, 'Nova versão 1.6.0 disponível (atual: 1.5.1).', 8000);
+    await waitToastNeed('W', 'Checagem com versão nova exibe toast', win3, 'Nova versão 1.6.0 disponível (atual: 1.5.2).', 8000);
     check('W', 'Status da checagem com versão nova é available', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
     const updAvailText = await text(win3, '[data-testid="update-status"]');
-    check('W', 'Texto de versão disponível cita 1.6.0 e 1.5.1', !!updAvailText && updAvailText.includes('1.6.0') && updAvailText.includes('1.5.1'), updAvailText);
+    check('W', 'Texto de versão disponível cita 1.6.0 e 1.5.2', !!updAvailText && updAvailText.includes('1.6.0') && updAvailText.includes('1.5.2'), updAvailText);
     const updNotesText = await text(win3, '[data-testid="update-notes"]');
     check('W', 'Notas da versão aparecem em bloco próprio nas Configurações', !!updNotesText && updNotesText.includes('Correções e melhorias de teste.'), updNotesText);
     const updMetaText = await text(win3, '[data-testid="update-release-meta"]');
@@ -3224,7 +3224,7 @@ async function main() {
     await click(win3, '[data-testid="update-download-btn"]');
     await waitUntilNeed('W', 'Botão de download abre a URL do manifesto no navegador externo', async () => (await updateDownloadCount()) >= openedAfterSection + 1, 5000, 120);
 
-    mock.state.updateManifest.version = '1.5.1';
+    mock.state.updateManifest.version = '1.5.2';
     await clearToasts(win3);
     await click(win3, '[data-testid="check-updates-btn"]');
     check('W', 'Checagem sem versão nova fica com status up-to-date', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'up-to-date', { timeout: 8000 }));
@@ -3288,7 +3288,7 @@ async function main() {
     check('W', 'Sem servidor salvo e sem ambiente o status volta a not-configured', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'not-configured', { timeout: 8000 }));
     await waitTextNeed('W', 'Campo volta a indicar estado não configurado', win3, '[data-testid="update-server-current"]', /Nenhum servidor configurado/);
     check('W', 'Campo do servidor fica vazio após limpar', (await win3.evaluate(() => document.querySelector('[data-testid="update-server-url"]')?.value ?? null)) === '');
-    mock.state.updateManifest.version = '1.5.1';
+    mock.state.updateManifest.version = '1.5.2';
     await app3.evaluate((_e, v) => { process.env.BANANAANI_UPDATE_URL = v; }, mock.url + '/update/manifest.json');
 
     // =====================================================================

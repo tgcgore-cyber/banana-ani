@@ -1,4 +1,4 @@
-# Arquitetura — Banana Ani 1.5.1
+# Arquitetura — Banana Ani 1.5.2
 
 O Banana Ani é um aplicativo **Electron** para Windows 10/11 com três processos (principal, preload e renderer) e um publicador de atualizações opcional em Node.js puro (`server/`). A interface é React servida localmente por HTTP em `127.0.0.1`; o catálogo, o login e as mídias vêm da API oficial do Tomato Animes e, para mangás, também da API pública do MangaDex.
 
@@ -9,11 +9,11 @@ O Banana Ani é um aplicativo **Electron** para Windows 10/11 com três processo
 | Item | Valor |
 | --- | --- |
 | Nome do produto | `Banana Ani` |
-| Versão | `1.5.1` (`package.json`, `APP_VERSION`, `build/installer.iss`) |
+| Versão | `1.5.2` (`package.json`, `APP_VERSION`, `build/installer.iss`) |
 | Tagline | `animes e mangás no PC` |
 | AppId / AppUserModelId | `com.bananaani.pc` (empacotado) / `com.bananaani.pc.dev` (desenvolvimento no Windows) |
 | Executável | `BananaAni.exe` (`electron-builder.yml` → `win.executableName`) |
-| Instalador | `BananaAni-Setup-1.5.1.exe` (Inno Setup 6, `build/installer.iss`) |
+| Instalador | `BananaAni-Setup-1.5.2.exe` (Inno Setup 6, `build/installer.iss`) |
 | Pasta de dados padrão | `%APPDATA%\Banana Ani` (`app.getPath('userData')`) |
 | Banco SQLite | `banana-ani.db` (WAL) |
 | Sessão criptografada | `session.json` (Electron `safeStorage`; access token + refresh token e metadados v3) |
@@ -71,10 +71,11 @@ docs/          arquitetura, build, paridade, testes, privacidade, SignPath
 ### API oficial e provedor live
 
 - **Base:** `https://prod-api.tomatoanimes.com` (CDN `https://cdn.tomatoanimes.com`), sobrescrevível por `BANANAANI_API_BASE` apenas em testes; MangaDex em `https://api.mangadex.org`, sobrescrevível por `BANANAANI_MANGADEX_API_BASE`.
-- **Cabeçalhos autenticados:** `Authorization: Bearer <access_token>`, `request-time`, `user-agent: tomato-android` e `x-app: 1.4.3` — o fingerprint do aplicativo oficial é mantido de propósito para compatibilidade com a API. A versão do produto Banana Ani é `1.5.1`; o User-Agent próprio (`BananaAni/1.5.1 (Windows)`) é usado nas páginas do leitor de mangá e no download de atualizações.
+- **Cabeçalhos autenticados:** `Authorization: Bearer <access_token>`, `request-time`, `user-agent: tomato-android` e `x-app: 1.4.3` — o fingerprint do aplicativo oficial é mantido de propósito para compatibilidade com a API. A versão do produto Banana Ani é `1.5.2`; o User-Agent próprio (`BananaAni/1.5.2 (Windows)`) é usado nas páginas do leitor de mangá e no download de atualizações.
 - **Login, cadastro e sessão (API v3 oficial):** `POST https://prod-api.tomatoanimes.com/v3/auth/<operação>` (`login`, `register`, `google`, `migrate`, `refresh`, `logout`) e `GET /v3/auth/session` com `Authorization: Bearer <access_token>`. O login/cadastro envia e-mail/usuário, senha, `verification` (hCaptcha), `fingerprint` (`Windows/<release>/BananaAni`), `refresh_token` local (32 bytes aleatórios em base64url canônico, 43 caracteres) e `device_model: "Windows"`; usa User-Agent Chrome mobile e `accept-language` do app oficial, sem `x-app`. A resposta `{ status: true, access_token, expires_in, session_id, account }` é validada e o perfil vem de `account` (`uuid`, `user_name`, `user_email`, `bio`, `user_profile_picture`). O `access_token` e o `refresh_token` são gravados criptografados em `session.json` via `safeStorage`; o access token é renovado proativamente antes de expirar e em 401 (`access_token_expired`/`invalid_access_token`) com `POST /v3/auth/refresh` (single-flight), repetindo a requisição original. `GET /v3/auth/session` valida a sessão ao abrir. Erros do envelope `{ status: false, error: { code, message, details } }` são traduzidos para pt-BR.
 - **Sessões antigas:** `session.json` sem metadados v3 (salvo por 1.4.x/1.5.0) continua validado por `POST /tokenlogin/`; falhas de rede/servidor não desconectam. O logout avisa `POST /v3/auth/logout` (best-effort) com o `refresh_token`, sem `device_model`.
 - **Catálogo e conteúdo:** o `LiveProvider` sincroniza catálogo de animes/mangás para índices SQLite locais (30 animes/3 mangás no mock de teste; catálogo real em produção), com TTL e manutenção em segundo plano (intervalo de 15 min no serviço; TTL de 30 min no provedor).
+- **Episódios e streaming (API v3 oficial):** `getEpisodes` usa `GET /v3/seasons/:id/episodes?order=asc|desc&limit=25&offset=` e pagina por `offset` até `pagination.has_more` ser falso (com fallback por `total`/tamanho da página), mantendo a normalização e a ordenação existentes. `getStream` usa `GET /v3/episodes/:id/stream`, preservando `extractQualities`, próximo/anterior episódio, metadados e reprodução offline. Sessões v3 nunca caem nas rotas legadas: 401/403 viram erro de sessão (`AUTH`) e 404 de conteúdo não encontrado; o fallback para `POST /season/:id/episodes` e `GET /v2/anime/episode/:id/stream` existe apenas em sessões antigas (só token, validadas por `/tokenlogin/`) quando a API v3 recusa o token antigo. `AppError.status` registra o código HTTP (`405` é mapeado como `METHOD_NOT_ALLOWED`).
 
 ### Leitor de mangás e cache local
 
@@ -141,7 +142,7 @@ docs/          arquitetura, build, paridade, testes, privacidade, SignPath
 ## 5. Atualizações do aplicativo
 
 - **Resolução do servidor** (`resolveUpdateServer` em `src/shared/version.ts`): `BANANAANI_UPDATE_URL` (ambiente, runtime) > `settings.updateServerUrl` (Configurações, validado: HTTPS ou HTTP só em loopback, sem credenciais) > URL embutida no build (`__BANANAANI_BUILD_UPDATE_URL__`).
-- **URL embutida:** definida em `electron.vite.config.ts` a partir de `BANANAANI_UPDATE_URL` no momento do build; `AppService` só a utiliza quando `app.isPackaged` é verdadeiro. Em desenvolvimento/E2E vale o ambiente ou as Configurações. O build 1.5.1 embute `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`.
+- **URL embutida:** definida em `electron.vite.config.ts` a partir de `BANANAANI_UPDATE_URL` no momento do build; `AppService` só a utiliza quando `app.isPackaged` é verdadeiro. Em desenvolvimento/E2E vale o ambiente ou as Configurações. O build 1.5.2 embute `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`.
 - **Manifesto (`latest.json`):** `{ version, url?, sha256?, size?, notes? }` (`version` obrigatória; `notes` até 2000 caracteres; `sha256` 64 hex quando presente). A interface mostra versão disponível, notas, tamanho/SHA-256 e botões para baixar/abrir a página de download.
 - **Agendamento** (`src/shared/updateSchedule.ts`): checagem automática ~4 s após abrir, a cada 6 h enquanto aberto e ao recuperar foco após ≥30 min; conteúdo (novos capítulos) a cada 30 min e ao focar após ≥5 min. Requisições concorrentes são deduplicadas.
 - **Autoatualização real:** habilitada somente quando `app.isPackaged`, `process.platform === 'win32'`, a cópia tem o marcador `bananaani-install.json` com `appId` `com.bananaani.pc`, o manifesto tem `url` HTTPS (ou loopback em teste) e `sha256`/`size` válidos, `settings.autoUpdate !== false` e `BANANAANI_DISABLE_AUTO_UPDATE !== '1'`. O `UpdateManager` baixa para `BananaAni-Update` (`.part`), confere tamanho e SHA-256 em tempo constante, executa o Inno Setup com `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCLOSEAPPLICATIONS /RELAUNCH=1 /LOG=...`, encerra o app e o instalador relança `BananaAni.exe`. Há registro de tentativa (`attempt.json`) com cooldown de 2 h para evitar laço em falha.
@@ -152,7 +153,7 @@ docs/          arquitetura, build, paridade, testes, privacidade, SignPath
 - Tema escuro editorial quase monocromático; tokens em `src/renderer/src/styles/global.css`: fundo `#0c0d0f`, superfícies `#141518`/`#191a1e`, texto `#f1f2f4`; acento padrão `banana` `#ffd43b`, forte `#f5c518`, profundo `#d9a900`, suave `#ffe27a`, rgb `255, 212, 59`; `--accent-ink: #171204` para texto/ícones sobre amarelo (contraste AA).
 - Seis acentos selecionáveis em Configurações: `banana`, `amber`, `rose`, `violet`, `emerald`, `sky`, cada um com `main/strong/deep/soft/rgb/ink` em `ACCENTS` (`src/shared/defaults.ts`).
 - Logo: banana com selo de play (`resources/icon.svg`; componente `LogoMark` no renderer), usado na barra lateral, login, splash e ícone do app/instalador.
-- Acessibilidade: foco visível, rótulos ARIA, contraste WCAG AA verificado por QA visual (336 verificações no build 1.5.1), suporte a teclado no player e leitor, `Switch` com `role="switch"`/`aria-checked`, diálogos modais com `role="dialog"` e toasts com ação/close.
+- Acessibilidade: foco visível, rótulos ARIA, contraste WCAG AA verificado por QA visual (336 verificações no build 1.5.2), suporte a teclado no player e leitor, `Switch` com `role="switch"`/`aria-checked`, diálogos modais com `role="dialog"` e toasts com ação/close.
 - Páginas e componentes do lote: `DownloadsPage` (`#/downloads`), `ProfilePage` com estatísticas de período/top animes/mangás, `SettingsPage` com backup local, armazenamento por categoria, player externo e toggles de sistema, `ConfirmDialog`/`Toasts` em `components/ui.tsx`, player com mini player/auto-skip/Desfazer/player externo, leitor com painel de opções e marcadores, e listas virtualizadas em episódios/capítulos.
 
 ## 7. Servidor de atualizações e publicação
@@ -168,4 +169,4 @@ docs/          arquitetura, build, paridade, testes, privacidade, SignPath
 - O servidor local recusa nomes de arquivo fora do padrão `BananaAni-Setup-<versão>.exe`, com `..` ou separadores, e escuta fora de loopback somente com URL pública HTTPS.
 - O protocolo `banana-media://` só serve páginas em cache e arquivos dentro de `<userData>/downloads` do episódio correspondente, com validação de caminho relativo para HLS; downloads offline e backups ficam restritos à pasta de dados.
 - Sem telemetria ou servidores próprios de dados. Conexões de rede e dados locais estão detalhados em [`PRIVACY.md`](PRIVACY.md).
-- **Assinatura de código:** instalador 1.5.1 sem assinatura Authenticode; candidatura à SignPath Foundation analisada e não aprovada (baixa visibilidade pública); o workflow de CI gera artefato sem assinatura. Detalhes em [`SIGNPATH.md`](SIGNPATH.md).
+- **Assinatura de código:** instalador 1.5.2 sem assinatura Authenticode; candidatura à SignPath Foundation analisada e não aprovada (baixa visibilidade pública); o workflow de CI gera artefato sem assinatura. Detalhes em [`SIGNPATH.md`](SIGNPATH.md).

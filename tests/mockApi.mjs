@@ -172,7 +172,7 @@ export async function startMockApi() {
     validAccessToken: 'mock-access-token-banana-ani',
     issuedRefreshTokens: new Set(),
     user: { uuid: '11111111-1111-4111-8111-111111111111', user_name: 'Testador', user_email: 'teste@exemplo.test', user_profile_picture: '', bio: 'Conta de teste automatizado' },
-    updateManifest: { version: '1.5.1', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' },
+    updateManifest: { version: '1.5.2', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' },
   };
   let base = '';
 
@@ -263,6 +263,39 @@ export async function startMockApi() {
     ep_number: ep.number, ep_name: `${ep.number}. ${ep.title}`, ep_thumbnail: thumbUrl(ep.id),
     ep_lenght_minutes: ep.minutes, ep_dubbed: 0, _order: i,
   });
+  // Formato do endpoint oficial v3: GET /v3/seasons/:id/episodes
+  const episodeV3Raw = (ep) => ({
+    id: Number(ep.id),
+    number: ep.number,
+    name: `${ep.number}. ${ep.title}`,
+    description: null,
+    thumbnail: thumbUrl(ep.id),
+    duration_minutes: ep.minutes,
+    comments_count: 0,
+    progress: null,
+  });
+  const acceptsDemoAuth = (headers) =>
+    headers.authorization === `Bearer ${state.validToken}` ||
+    headers.authorization === `Bearer ${state.validAccessToken}`;
+  // Formato do endpoint oficial v3: GET /v3/episodes/:id/stream (mesmo payload de streams)
+  const streamPayload = (ep) => {
+    let streams = { fhd: null, mhd: null, shd: null };
+    if (ep.kind === 'direct') streams = { fhd: null, mhd: url('/media/ep1.mp4'), shd: null };
+    else if (ep.kind === 'hls') streams = { fhd: url('/media/hls/fhd/index.m3u8'), mhd: url('/media/hls/mhd/index.m3u8'), shd: null };
+    const next = NEXT[ep.id] ? EPISODES[NEXT[ep.id]] : null;
+    return {
+      status: true,
+      streams,
+      episodeAnimeID: Number(ep.animeId),
+      episodeNumber: String(ep.number),
+      episodeName: `${ep.number}. ${ep.title}`,
+      episodeThumbnail: thumbUrl(ep.id),
+      episodeHasNext: !!next,
+      nextEpisodeID: next ? Number(next.id) : 0,
+      nextEpisodeTitle: next ? next.title : '',
+      nextEpisodeData: next ? { episodeID: Number(next.id), episodeName: `${next.number}. ${next.title}`, episodeThumbnail: thumbUrl(next.id) } : null,
+    };
+  };
 
   // ------------------------------ Rotas /api -------------------------------
   async function handleApi(req, res, pathname, query, body) {
@@ -452,6 +485,40 @@ export async function startMockApi() {
         comments_count: 0,
       });
     }
+    // Episódios e stream (API v3 oficial, usada pelo app Android e pelo Banana Ani).
+    const mSeasonV3 = /^\/v3\/seasons\/(\d+)\/episodes$/.exec(p);
+    if (mSeasonV3 && method === 'GET') {
+      if (!acceptsDemoAuth(req.headers)) return json(res, 403, { status: false, message: 'Unauthorized.' });
+      const sid = mSeasonV3[1];
+      const season = SEASONS[sid];
+      if (!season) return json(res, 404, { status: false, message: 'Temporada não encontrada.' });
+      const order = String(query.get('order') || 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc';
+      const limitRaw = Number(query.get('limit'));
+      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(25, Math.floor(limitRaw)) : 25;
+      const offsetRaw = Number(query.get('offset'));
+      const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.floor(offsetRaw) : 0;
+      const asc = Object.values(EPISODES).filter((e) => e.seasonId === sid).sort((a, b) => a.number - b.number);
+      const list = order === 'desc' ? [...asc].reverse() : asc;
+      const episodes = list.slice(offset, offset + limit).map(episodeV3Raw);
+      const anime = ANIMES[season.animeId];
+      const seasonNumber = anime ? anime.seasons.findIndex((s) => String(s.id) === sid) + 1 : 1;
+      return json(res, 200, {
+        status: true,
+        season: { type: 'season', id: Number(sid), number: seasonNumber, name: season.name },
+        content: { type: 'anime', id: Number(season.animeId), name: anime ? anime.name : '' },
+        order,
+        pagination: { limit, offset, total: list.length, has_more: offset + episodes.length < list.length },
+        episodes,
+      });
+    }
+    const mStreamV3 = /^\/v3\/episodes\/(\d+)\/stream$/.exec(p);
+    if (mStreamV3 && method === 'GET') {
+      if (!acceptsDemoAuth(req.headers)) return json(res, 403, { status: false, message: 'Unauthorized.' });
+      const ep = EPISODES[mStreamV3[1]];
+      if (!ep) return json(res, 404, { status: false, message: 'Episódio não encontrado.' });
+      return json(res, 200, streamPayload(ep));
+    }
+    // Rotas legadas (mantidas no mock para exercitar o fallback de compatibilidade).
     const mSeason = /^\/season\/(\d+)\/episodes$/.exec(p);
     if (mSeason && method === 'POST') {
       const sid = mSeason[1];
@@ -466,22 +533,7 @@ export async function startMockApi() {
     if (mStream && method === 'GET') {
       const ep = EPISODES[mStream[1]];
       if (!ep) return json(res, 404, { status: false, message: 'Episódio não encontrado.' });
-      let streams = { fhd: null, mhd: null, shd: null };
-      if (ep.kind === 'direct') streams = { fhd: null, mhd: url('/media/ep1.mp4'), shd: null };
-      else if (ep.kind === 'hls') streams = { fhd: url('/media/hls/fhd/index.m3u8'), mhd: url('/media/hls/mhd/index.m3u8'), shd: null };
-      const next = NEXT[ep.id] ? EPISODES[NEXT[ep.id]] : null;
-      return json(res, 200, {
-        status: true,
-        episodeAnimeID: Number(ep.animeId),
-        episodeNumber: String(ep.number),
-        episodeName: `${ep.number}. ${ep.title}`,
-        episodeThumbnail: thumbUrl(ep.id),
-        episodeHasNext: !!next,
-        nextEpisodeID: next ? Number(next.id) : 0,
-        nextEpisodeTitle: next ? next.title : '',
-        nextEpisodeData: next ? { episodeID: Number(next.id), episodeName: `${next.number}. ${next.title}`, episodeThumbnail: thumbUrl(next.id) } : null,
-        streams,
-      });
+      return json(res, 200, streamPayload(ep));
     }
 
     // Favoritos / histórico no servidor ---------------------------------------

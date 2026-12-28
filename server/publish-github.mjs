@@ -5,7 +5,7 @@
 // - confere o download do asset e aguarda o GitHub Pages servir o novo manifesto.
 //
 // Uso:
-//   node server/publish-github.mjs "release\BananaAni-Setup-1.5.1.exe" --version 1.5.1 --notes "Novidades..."
+//   node server/publish-github.mjs "release\BananaAni-Setup-1.5.2.exe" --version 1.5.2 --notes "Novidades..."
 //   node server/publish-github.mjs <instalador> [--version X] [--notes "texto"] [--notes-file arquivo]
 //        [--repo owner/repo] [--branch gh-pages] [--json]
 //
@@ -57,7 +57,7 @@ Como funciona:
 Pré-requisito: GitHub CLI instalado e autenticado (gh auth login).
 
 Exemplo:
-  node server/publish-github.mjs "release\\BananaAni-Setup-1.5.1.exe" --version 1.5.1 --notes "Correções e melhorias."`);
+  node server/publish-github.mjs "release\\BananaAni-Setup-1.5.2.exe" --version 1.5.2 --notes "Correções e melhorias."`);
 }
 
 function parseArgs(argv) {

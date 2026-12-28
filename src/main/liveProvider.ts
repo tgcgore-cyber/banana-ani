@@ -71,6 +71,8 @@ const CATALOG_PAGE_SIZE = 24;
 const FEED_TTL_MS = 2 * 60 * 1000;
 const DETAIL_TTL_MS = 10 * 60 * 1000;
 const EPISODES_TTL_MS = 5 * 60 * 1000;
+/** Tamanho da página do endpoint oficial v3 de episódios (mesmo valor usado pelo app Android). */
+const EPISODES_PAGE_SIZE = 25;
 const SYNC_TTL_MS = 30 * 60 * 1000;
 const SEARCH_PAGE_LEN = 50;
 const CATALOG_CACHE_PREFIX = 'v2:';
@@ -475,13 +477,14 @@ export class LiveProvider {
     if (!res.ok) {
       const msg = isObj(res.json) ? str(res.json.message) : '';
       if (res.status === 401 || res.status === 403 || (isObj(res.json) && res.json.status_code === 403)) {
-        throw new AppError('Sua sessão expirou ou não foi autenticada. Entre novamente para continuar.', 'AUTH');
+        throw new AppError('Sua sessão expirou ou não foi autenticada. Entre novamente para continuar.', 'AUTH', res.status);
       }
-      if (res.status === 404) throw new AppError(msg || 'Conteúdo não encontrado.', 'NOT_FOUND');
+      if (res.status === 404) throw new AppError(msg || 'Conteúdo não encontrado.', 'NOT_FOUND', res.status);
+      if (res.status === 405) throw new AppError(msg || 'Método não permitido.', 'METHOD_NOT_ALLOWED', res.status);
       if (res.status >= 500) {
-        throw new AppError('O servidor do Tomato está com problemas no momento. Tente novamente em instantes.', 'SERVER');
+        throw new AppError('O servidor do Tomato está com problemas no momento. Tente novamente em instantes.', 'SERVER', res.status);
       }
-      throw new AppError(msg || `Falha na requisição (${res.status}).`, 'HTTP');
+      throw new AppError(msg || `Falha na requisição (${res.status}).`, 'HTTP', res.status);
     }
     if (!res.text) return {} as T;
     if (res.json === null) {
@@ -492,6 +495,18 @@ export class LiveProvider {
       return {} as T;
     }
     return res.json as T;
+  }
+
+  /**
+   * Endpoints v3 são os oficiais (mesmo contrato do app Android). O fallback legado só é usado
+   * em sessões antigas (só token, validadas por /tokenlogin/) quando a API v3 recusa o token
+   * (401/403): nesse caso as rotas legadas aceitam o token antigo. Sessões v3 nunca caem no
+   * legado, para não mascarar erros como 401/403 (sessão inválida) ou 404 (episódio inexistente).
+   */
+  private shouldFallbackToLegacy(err: unknown): boolean {
+    if (!(err instanceof AppError)) return false;
+    if (this.isV3Auth()) return false;
+    return err.status === 401 || err.status === 403;
   }
 
   private shouldRefreshOn401(json: any): boolean {
@@ -2096,24 +2111,46 @@ export class LiveProvider {
         const all: Episode[] = [];
         const seen = new Set<string>();
         let total: number | undefined;
+        const orderParam = order === 'desc' ? 'desc' : 'asc';
         for (let page = 0; page < 80; page++) {
-          const res = await this.request<any>(`/season/${encodeURIComponent(seasonId)}/episodes`, {
-            method: 'POST',
-            auth: true,
-            body: { page, order: order === 'desc' ? 'DESC' : 'ASC' },
-          });
-          if (total === undefined) total = num(pick(res, ['episodes', 'total', 'total_episodes']));
+          let res: any;
+          try {
+            // Mesmo contrato do app oficial: GET /v3/seasons/:id/episodes?order=&limit=&offset=
+            res = await this.request<any>(`/v3/seasons/${encodeURIComponent(seasonId)}/episodes`, {
+              auth: true,
+              query: { order: orderParam, limit: EPISODES_PAGE_SIZE, offset: page * EPISODES_PAGE_SIZE },
+            });
+          } catch (err) {
+            if (!this.shouldFallbackToLegacy(err)) throw err;
+            res = await this.request<any>(`/season/${encodeURIComponent(seasonId)}/episodes`, {
+              method: 'POST',
+              auth: true,
+              body: { page, order: order === 'desc' ? 'DESC' : 'ASC' },
+            });
+          }
+          const pagination = isObj(res?.pagination) ? res.pagination : null;
+          if (total === undefined) {
+            total = num(pagination?.total) ?? num(pick(res, ['total', 'total_episodes']));
+          }
           const arr = this.extractEpisodeArray(res);
           if (!arr.length) break;
+          let added = 0;
           arr.forEach((raw, i) => {
             const ep = this.normalizeEpisode(raw, animeId, seasonId, all.length + i, dubbed);
             if (ep && !seen.has(ep.id)) {
               seen.add(ep.id);
               all.push(ep);
+              added += 1;
             }
           });
-          if (total !== undefined && all.length >= total) break;
-          if (arr.length < 25) break;
+          if (added === 0) break;
+          if (pagination && pagination.has_more !== undefined && pagination.has_more !== null) {
+            if (!bool(pagination.has_more)) break;
+          } else if (total !== undefined && all.length >= total) {
+            break;
+          } else if (arr.length < EPISODES_PAGE_SIZE) {
+            break;
+          }
         }
         all.sort((a, b) => (order === 'desc' ? b.number - a.number : a.number - b.number));
         return { episodes: all, total: total ?? all.length };
@@ -2160,7 +2197,14 @@ export class LiveProvider {
   }
 
   async getStream(animeId: string, episodeId: string): Promise<StreamInfo> {
-    const res = await this.request<any>(`/v2/anime/episode/${encodeURIComponent(episodeId)}/stream`, { auth: true });
+    let res: any;
+    try {
+      // Mesmo contrato do app oficial: GET /v3/episodes/:id/stream
+      res = await this.request<any>(`/v3/episodes/${encodeURIComponent(episodeId)}/stream`, { auth: true });
+    } catch (err) {
+      if (!this.shouldFallbackToLegacy(err)) throw err;
+      res = await this.request<any>(`/v2/anime/episode/${encodeURIComponent(episodeId)}/stream`, { auth: true });
+    }
     const root: AnyObj =
       isObj(res?.data) && !Array.isArray(res.data) && (res.data.streams || res.data.episodeNumber || res.data.episodeName)
         ? res.data

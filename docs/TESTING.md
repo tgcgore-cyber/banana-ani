@@ -1,4 +1,4 @@
-# Testes e QA — Banana Ani 1.5.1
+# Testes e QA — Banana Ani 1.5.2
 
 Este documento descreve as suítes automatizadas, o que cada uma cobre, como reproduzir e onde ficam os artefatos. Nenhum teste usa credenciais reais: o E2E, o QA visual e o smoke usam a API oficial simulada em `tests/mockApi.mjs` com o token falso `mock-token-banana-ani`.
 
@@ -8,12 +8,12 @@ Este documento descreve as suítes automatizadas, o que cada uma cobre, como rep
 | --- | --- | --- | --- |
 | Typecheck | `npm run typecheck` | PASS | — |
 | Build | `npm run build` | PASS | ~8 s |
-| Testes unitários (`node:test`) | `npm run test:unit` | **81/81** | 3,8 s |
-| E2E funcional (API simulada) | `npm run test:e2e` | **1347/1347** em 36 grupos | 194,4 s |
-| QA visual, DPI e acessibilidade | `npm run test:visual` | **336/336** em 5 perfis (build 1.5.1) | 58,9 s |
-| Smoke do executável empacotado | `npm run test:installed` | **21/21** (pacote 1.5.1) | — |
+| Testes unitários (`node:test`) | `npm run test:unit` | **87/87** | 2,9 s |
+| E2E funcional (API simulada) | `npm run test:e2e` | **1347/1347** em 36 grupos | 174,0 s |
+| QA visual, DPI e acessibilidade | `npm run test:visual` | **336/336** em 5 perfis (build 1.5.2) | 57,1 s |
+| Smoke do executável empacotado | `npm run test:installed` | **21/21** (pacote 1.5.2) | — |
 
-> Os resultados acima foram obtidos no código e no pacote da versão 1.5.1; o instalador e os artefatos públicos das releases 1.5.0 e 1.4.5 foram preservados sem alteração.
+> Os resultados acima foram obtidos no código e no pacote da versão 1.5.2; o instalador e os artefatos públicos das releases 1.5.1, 1.5.0 e 1.4.5 foram preservados sem alteração.
 
 Artefatos gerados (locais, fora do Git):
 - `%TEMP%\opencode\e2e\` — `e2e_result.json`, `e2e_logs.json` e capturas (`shots/`), além de `run\userdata` (sessão e dados usados pelo smoke);
@@ -30,7 +30,7 @@ npm run test:unit
 # equivalente: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/unit/ts-loader.mjs --test tests/unit/
 ```
 
-São **81 testes** em 11 arquivos:
+São **87 testes** em 12 arquivos:
 
 | Arquivo | Testes | Cobertura |
 | --- | ---: | --- |
@@ -45,6 +45,7 @@ São **81 testes** em 11 arquivos:
 | `tests/unit/updater.test.mjs` | 9 | `UpdateManager` com servidor HTTP local em loopback e `spawn` injetado: download `.part`, verificação de tamanho/SHA-256 em tempo constante, renomeação para `BananaAni-Setup-<versão>.exe`, fases (`downloading`/`verifying`/`ready`/`installing`), `attempt.json`, espera do evento `spawn`, fechamento do app e execução do instalador; hash/tamanho divergentes descartam o `.part`; erro assíncrono de spawn mantém o app aberto e remove `attempt.json`; timeout; cooldown de 2 h e `startManual`; `dispose()`; `isInstalledCopy` pelo marcador `bananaani-install.json` |
 | `tests/unit/update-server.test.mjs` | 7 | Validação de versão, nome `BananaAni-Setup-<versão>.exe`, base pública e registro interno; `publishRelease` copia com SHA-256/tamanho e grava `latest.json` atomicamente; rejeição de entradas inválidas sem corromper publicação existente; opções/ambiente (`resolveServerOptions` exige base pública fora do loopback); `createUpdateServer` recusa host público sem URL pública; servidor HTTP real em porta aleatória: `/health` (`service: "banana-ani-update-server"`), `/latest.json`, `/` com escape de HTML, download completo, `HEAD`, `Range`/`416`, `ETag`/`304`, `405`, bloqueio de travessia de caminho, `BANANAANI_PUBLIC_BASE_URL` no manifesto e `503`/`500` com registro corrompido |
 | `tests/unit/authV3.test.mjs` | 13 | Contrato de autenticação v3 oficial: geração de `refresh_token` canônico (32 bytes, base64url sem padding, 43 caracteres), validação das respostas de login/cadastro/refresh/sessão, tradução do envelope de erro v3 (incluindo `captcha_failed`, `invalid_refresh_token`, `session_revoked`, `account_locked`, `auth_rate_limited`, 5xx e 403 genérico do refresh como `FORBIDDEN`), payload e cabeçalhos de `LiveProvider.login`/`register` com retentativa única de `refresh_token`, erro de hCaptcha, validação via `GET /v3/auth/session`, renovação proativa e em `invalid_access_token`, logout do refresh recusado sem deslogar em falha transitória, fallback legado via `/tokenlogin/`, repetição de requisição autenticada após refresh em 401 e logout remoto em `/v3/auth/logout` sem `device_model` |
+| `tests/unit/episodesV3.test.mjs` | 6 | Episódios e streaming na API v3 oficial: `getEpisodes` em `GET /v3/seasons/:id/episodes` com `order`, `limit=25` e paginação por `offset`/`pagination.has_more` (ordenação asc/desc, normalização de título/thumbnail/duração); ausência de fallback legado em sessões v3 para 401/403/404/405; fallback para `POST /season/:id/episodes` em sessão antiga (só token) quando v3 recusa; `getStream` em `GET /v3/episodes/:id/stream` com qualidades, próximo episódio e dados do episódio; ausência de fallback legado em sessão v3 e fallback em sessão antiga; renovação do token v3 em 401 via `/v3/auth/refresh` repetindo a requisição v3 |
 
 Os testes não dependem de build (`out/`) nem de janela Electron.
 
@@ -80,11 +81,12 @@ Os testes não dependem de build (`out/`) nem de janela Electron.
 - **Mídia:** `tests/fixtures/media/ep1.mp4` (640×360, H.264/AAC, ~16 s) e HLS `fhd` (960×540) / `mhd` (640×360) em `tests/fixtures/media/hls/`.
 - **Legenda:** `tests/fixtures/subtitles/legenda_teste.srt` com “Legenda de teste do Banana Ani” (cue 0–59:59) e “Segunda linha de legenda para validar o overlay” (2,0–4,5 s).
 - **Capítulos e páginas:** `GET /manga/chapters/query/:id` (exige `Authorization: Bearer mock-token-banana-ani`); 501 → 2 capítulos Tomato (`source=4`); 502 → 2 capítulos MangaDex (`source=2` com UUID em `source_url`); 503 → 1 capítulo NineManga BR. Durante o E2E, `mock.addChapter()` acrescenta capítulos em memória (ex.: 50203, 50204, 50103 e mais 60 capítulos ao 503, totalizando 61 para a lista virtualizada). Páginas Tomato: `GET /manga/pages/query/:chapter` autenticado, 3 `page_url` SVG por capítulo. MangaDex: `GET /at-home/server/:uuid` → `{ baseUrl, chapter: { hash, data[] } }` com 3 arquivos SVG em `/data/:hash/:file`.
-- **Manifesto de atualização:** `GET /update/manifest.json` (`state.updateManifest` mutável). O padrão é `{ version: '1.5.1', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' }` (igual à versão atual do app, sem banner). Os cenários de versão nova do grupo W e o `settings-updates` do QA visual usam `1.6.0`. `POST /update/manifest-500` e `failOnce()` simulam falha HTTP 500.
-- **Autenticação simulada:** o mock mantém `POST /login`, `POST /register` e `POST /tokenlogin/` legados e também `POST /v3/auth/login`, `POST /v3/auth/register`, `GET /v3/auth/session`, `POST /v3/auth/refresh` e `POST /v3/auth/logout` (refresh token canônico, `access_token` v3 e envelope de erro `{ status: false, error }`). O E2E usa a sessão legada semeada via `BANANAANI_TEST_SESSION` para continuar cobrindo a retrocompatibilidade; os fluxos v3 são exercitados em `tests/unit/authV3.test.mjs`.
+- **Manifesto de atualização:** `GET /update/manifest.json` (`state.updateManifest` mutável). O padrão é `{ version: '1.5.2', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' }` (igual à versão atual do app, sem banner). Os cenários de versão nova do grupo W e o `settings-updates` do QA visual usam `1.6.0`. `POST /update/manifest-500` e `failOnce()` simulam falha HTTP 500.
+- **Episódios e stream v3:** `GET /v3/seasons/:id/episodes` autenticado (aceita o token demo legado ou o access token v3), com `order=asc|desc`, `limit` até 25, `offset`, `pagination: { limit, offset, total, has_more }` e dados de temporada/conteúdo; `GET /v3/episodes/:id/stream` autenticado com o mesmo payload de qualidades/próximo episódio. As rotas legadas `POST /season/:id/episodes` e `GET /v2/anime/episode/:id/stream` continuam no mock para exercitar o fallback das sessões antigas.
+- **Autenticação simulada:** o mock mantém `POST /login`, `POST /register` e `POST /tokenlogin/` legados e também `POST /v3/auth/login`, `POST /v3/auth/register`, `GET /v3/auth/session`, `POST /v3/auth/refresh` e `POST /v3/auth/logout` (refresh token canônico, `access_token` v3 e envelope de erro `{ status: false, error }`). O E2E usa a sessão legada semeada via `BANANAANI_TEST_SESSION` para continuar cobrindo a retrocompatibilidade; os fluxos v3 são exercitados em `tests/unit/authV3.test.mjs` e `tests/unit/episodesV3.test.mjs`.
 - **Estado inspecionável:** `favorites`, `recentsPosts`, `requests`, `mediaRequests` (para comprovar cache local), `failOnce(prefixo, vezes)`, `delay(prefixo, ms, vezes)` (atrasa mídia para testar progresso/cancelamento de download), `addChapter`, `addSeason`, `updateManifest`, `reset()` e `close()`; usuário de teste `Testador`.
 
-O mock simula 5xx uma vez (`consumeFail` por prefixo de caminho) para validar mensagens amigáveis e retry em feed de mangás, capítulos, páginas Tomato, `at-home`/imagens MangaDex, mídia HLS, episódios, stream e endpoint de atualizações. Endpoints de capítulos/páginas Tomato validam `Authorization` e respondem 403 sem token, como a API real. O E2E não automatiza login nem hCaptcha nem usa credenciais reais.
+O mock simula 5xx uma vez (`consumeFail` por prefixo de caminho) para validar mensagens amigáveis e retry em feed de mangás, capítulos, páginas Tomato, `at-home`/imagens MangaDex, mídia HLS, episódios (`/v3/seasons/2101/episodes`), stream (`/v3/episodes/4011/stream`) e endpoint de atualizações. Endpoints de capítulos/páginas Tomato e as rotas v3 de episódios/stream validam `Authorization` e respondem 403 sem token, como a API real. O E2E não automatiza login nem hCaptcha nem usa credenciais reais.
 
 ### 3.3 Cobertura por grupo (36 grupos, 1347 verificações)
 
@@ -116,7 +118,7 @@ O mock simula 5xx uma vez (`consumeFail` por prefixo de caminho) para validar me
 | T — Atualizações de mangás | 50 | Item Atualizações abre `#/atualizacoes`; verificação encontra 50203 (1 não visto, badge 1 fora de `.nav-badge`/`nav-item`); card “Novos capítulos” na home; abrir pelo card/lista não marca como visto; abrir pelo item marca como visto; nova verificação encontra 50204; “Marcar como visto” por mangá; nova verificação encontra 50103; “Marcar tudo como visto” zera resumo, lista e badge |
 | U — Catálogo e busca | 51 | Ordenações por ano, A–Z e nota; URLs e títulos; filtro Ação combinado com ordenação; “Limpar filtros”; busca com filtro de gênero e ordenação preservando consulta/tag/sort; estado vazio em Comédia; destaque `<mark class="search-hit">` para “Estelar” (101) e “Vento” (501); aba de mangás |
 | V — Cache e link direto do leitor | 11 | Link direto `#/manga/502/capitulo/50201` carrega 3 páginas e título da janela “Capítulo 1 — Primeira aula — Escola Mágica — Banana Ani”; pré-carregamento das 3 páginas; arquivos em `manga-pages/`; reabertura usa cache local **sem requisições de página à rede**; imagens via `banana-media://page/` |
-| W — Checagem de nova versão e servidor | 58 | Automática: manifesto `1.6.0` sobre app `1.5.1` via `BANANAANI_UPDATE_URL` gera banner global (“Atualização disponível”, versões, botões) e status em Configurações; banner persiste em outras telas; “Baixar atualização” abre URL no navegador externo; “Ver detalhes” navega para `#/atualizacoes`; “Agora não” dispensa. Página Atualizações mostra seção “Aplicativo” com versão instalada `Banana Ani 1.5.1`, origem do servidor, notas em bloco próprio (`UpdateNotes`), data e “Abrir página de download”. Manual: “Verificar atualizações” com `1.6.0` mostra toast, status `available`, notas e metadados (tamanho/SHA-256); com `1.5.1` fica `up-to-date` sem toast/banner; HTTP 500 vira `error` sem toast. **Servidor em Configurações:** sem URL no ambiente build (`app.isPackaged=false`) o status é `not-configured` e não há botão de download; campo aceita digitação; URL HTTP fora de loopback (`http://example.test/latest.json`) é rejeitada com “Use HTTPS…” e não é salva; URL local do manifesto é aceita e salva em `settings.updateServerUrl`; salvar dispara nova checagem e encontra `1.6.0`, exibindo “Configurações do aplicativo” como origem; limpar remove a URL e volta a `not-configured` |
+| W — Checagem de nova versão e servidor | 58 | Automática: manifesto `1.6.0` sobre app `1.5.2` via `BANANAANI_UPDATE_URL` gera banner global (“Atualização disponível”, versões, botões) e status em Configurações; banner persiste em outras telas; “Baixar atualização” abre URL no navegador externo; “Ver detalhes” navega para `#/atualizacoes`; “Agora não” dispensa. Página Atualizações mostra seção “Aplicativo” com versão instalada `Banana Ani 1.5.2`, origem do servidor, notas em bloco próprio (`UpdateNotes`), data e “Abrir página de download”. Manual: “Verificar atualizações” com `1.6.0` mostra toast, status `available`, notas e metadados (tamanho/SHA-256); com `1.5.2` fica `up-to-date` sem toast/banner; HTTP 500 vira `error` sem toast. **Servidor em Configurações:** sem URL no ambiente build (`app.isPackaged=false`) o status é `not-configured` e não há botão de download; campo aceita digitação; URL HTTP fora de loopback (`http://example.test/latest.json`) é rejeitada com “Use HTTPS…” e não é salva; URL local do manifesto é aceita e salva em `settings.updateServerUrl`; salvar dispara nova checagem e encontra `1.6.0`, exibindo “Configurações do aplicativo” como origem; limpar remove a URL e volta a `not-configured` |
 | X — Downloads offline | 92 | Modal de download por episódio (qualidades e preferência mhd), download MP4 1011 (`video.mp4`, bytes/progresso, selo Offline), download HLS 2011 (`index.m3u8` + 4 segmentos locais sem URLs HTTP), episódio 3012 indisponível desabilita confirmação, falha de mídia 3011 apaga pasta e mostra erro, página `#/downloads` (resumo, espaço livre, filtros e contagens, retry até concluir, remover), reprodução offline MP4 e HLS sem requisição de mídia ao servidor, `getStream` offline com uma qualidade e sem legendas, cancelamento de download atrasado 1021 apaga pasta/item |
 | Y — Ferramentas de episódios | 40 | Busca por número (2) e título (Portal), filtro “Não assistidos” (combinável com busca), estado vazio e limpar filtros, botão “Próximo não assistido” com realce temporário até sumir, marcar/desmarcar episódio, marcar/desmarcar temporada inteira no anime 104 com contagem singular e histórico refletindo 4011 |
 | Z — Estatísticas do perfil | 8 | Página de perfil recarregada com contexto sincronizado; estatísticas de semana/mês, top 5 animes por tempo, episódios concluídos/em andamento, histórico e progresso de mangás (4 capítulos, 2 concluídos; 2 mangás, 1 em leitura) batendo com o banco |
@@ -132,7 +134,7 @@ O mock simula 5xx uma vez (`consumeFail` por prefixo de caminho) para validar me
 | Métrica | Valor |
 | --- | --- |
 | Resultado | **PASS** — 1347/1347, 0 falhas |
-| Duração | 194,4 s |
+| Duração | 174,0 s |
 | Grupos | 36 (A–AF, com G2–G5) |
 | Logs inesperados | 0 |
 | Erros de página | 0 |
@@ -141,7 +143,7 @@ O mock simula 5xx uma vez (`consumeFail` por prefixo de caminho) para validar me
 
 ### 3.5 Teste manual da sessão real
 
-O E2E não automatiza o hCaptcha nem usa credenciais reais. Para validar com a API oficial: abra o app normalmente, faça login (ou crie uma conta) na tela inicial e confira catálogo, detalhes, player e leitura de mangás. A partir da 1.5.1 o login e o cadastro usam o contrato v3 oficial (`/v3/auth/login`, `/v3/auth/register`, `/v3/auth/session` e `/v3/auth/refresh`); a validação final com a API oficial depende de uma conta real e do hCaptcha preenchido pelo usuário. Sessões antigas salvas por 1.4.x/1.5.0 (só com `token`) continuam sendo validadas por `/tokenlogin/` sem deslogar em falha de rede/servidor. Se o servidor exigir o campo `proof` no refresh (gerado no APK por biblioteca nativa indisponível no desktop), a renovação é recusada e o app pede novo login.
+O E2E não automatiza o hCaptcha nem usa credenciais reais. Para validar com a API oficial: abra o app normalmente, faça login (ou crie uma conta) na tela inicial e confira catálogo, detalhes, player e leitura de mangás. A partir da 1.5.2 episódios e streaming usam o contrato v3 oficial (`GET /v3/seasons/:id/episodes?order=&limit=25&offset=` e `GET /v3/episodes/:id/stream`); a validação final com a API oficial depende de uma conta real e do hCaptcha preenchido pelo usuário. A partir da 1.5.1 o login e o cadastro usam o contrato v3 oficial (`/v3/auth/login`, `/v3/auth/register`, `/v3/auth/session` e `/v3/auth/refresh`). Sessões antigas salvas por 1.4.x/1.5.0 (só com `token`) continuam sendo validadas por `/tokenlogin/` sem deslogar em falha de rede/servidor, e usam os endpoints legados de episódios/stream como compatibilidade quando a API v3 recusa o token antigo. Se o servidor exigir o campo `proof` no refresh (gerado no APK por biblioteca nativa indisponível no desktop), a renovação é recusada e o app pede novo login.
 
 Na migração do TomaPC 1.3.0, histórico/favoritos/mangás/configurações do SQLite são preservados, mas **o login precisa ser refeito**: no teste real o token criptografado em `session.json` não pôde ser descriptografado pelo app novo (`Error while decrypting the ciphertext provided to safeStorage.decryptString.`), então a tela inicial correta é a de login do Banana Ani; depois de entrar, confirme os dados e o servidor ativo (`source: build`, manifesto `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`). Chaves antigas de `Local Storage` só migram se estiverem na mesma origem local (porta aleatória), então reajuste preferências do leitor se necessário. O teste de atualização real em cópia instalada deve usar backup prévio e pode ser conferido pelo marcador `bananaani-install.json`, pela versão exibida e pelo log `install-<versão>.log`.
 
@@ -172,15 +174,15 @@ $env:VISUAL_QA_PUBLISH = '0'; npm run test:visual; Remove-Item Env:VISUAL_QA_PUB
 
 Quando tudo passa, as capturas selecionadas e o `visual-qa.json` são copiados para `docs/evidencias/visual-qa/` (pasta ignorada pelo Git). Com `VISUAL_QA_PUBLISH=0`, nada é copiado para o projeto. Artefatos completos ficam em `%TEMP%\opencode\visual-qa\`.
 
-**Resultado 1.5.1:** PASS **336/336** em **58,9 s** no build 1.5.1; telas revisadas visualmente (tema escuro, acento banana `#ffd43b`, logo banana + play, contraste AA, sem overflow). A tela de login cobre os campos e o hCaptcha.
+**Resultado 1.5.2:** PASS **336/336** em **57,1 s** no build 1.5.2; telas revisadas visualmente (tema escuro, acento banana `#ffd43b`, logo banana + play, contraste AA, sem overflow). A tela de login cobre os campos e o hCaptcha.
 
 ## 5. Smoke do pacote empacotado (`npm run test:installed`)
 
-O script `scripts/smoke-installed.mjs` testa o executável empacotado (por padrão `release/win-unpacked-BananaAni-1.5.1/BananaAni.exe`; aceita outro caminho como argumento) com dados isolados em `%TEMP%\opencode\installed-smoke`.
+O script `scripts/smoke-installed.mjs` testa o executável empacotado (por padrão `release/win-unpacked-BananaAni-1.5.2/BananaAni.exe`; aceita outro caminho como argumento) com dados isolados em `%TEMP%\opencode\installed-smoke`.
 
 Pré-requisitos:
 1. `npm run test:e2e` executado antes — o smoke copia a sessão criptografada e a biblioteca local de `%TEMP%\opencode\e2e\run\userdata` (limpando o cache de respostas e recalculando as expectativas a partir do SQLite real);
-2. `out/`/pacote atualizado; o caminho padrão pode ser sobrescrito: `node scripts/smoke-installed.mjs "release\win-unpacked-BananaAni-1.5.1\BananaAni.exe"`.
+2. `out/`/pacote atualizado; o caminho padrão pode ser sobrescrito: `node scripts/smoke-installed.mjs "release\win-unpacked-BananaAni-1.5.2\BananaAni.exe"`.
 
 As **21 verificações** cobrem:
 
@@ -189,7 +191,7 @@ As **21 verificações** cobrem:
 3. reprodução MP4 real no player empacotado: retomada do episódio 1021 na posição salva (640×360), pausa via Espaço e gravação do progresso no SQLite;
 4. leitura de mangás no pacote: feed com 4 cards, detalhe do mangá 501 com 2 capítulos Tomato Animes, ausência do aviso de leitor indisponível, abertura do capítulo 50101 com 3 páginas carregadas; detalhe do mangá 502 com 2 capítulos MangaDex e abertura do capítulo 50201 com 3 páginas carregadas.
 
-**Resultado 1.5.1:** PASS **21/21** no pacote `release/win-unpacked-BananaAni-1.5.1/BananaAni.exe` (20 arquivos, 329.335.124 bytes). O resultado fica em `%TEMP%\opencode\installed-smoke\packaged-smoke-result.json`.
+**Resultado 1.5.2:** PASS **21/21** no pacote `release/win-unpacked-BananaAni-1.5.2/BananaAni.exe` (20 arquivos, 329.336.971 bytes). O resultado fica em `%TEMP%\opencode\installed-smoke\packaged-smoke-result.json`.
 
 ## 6. Integridade de artefatos e evidências
 
@@ -227,7 +229,7 @@ $env:VISUAL_QA_PUBLISH = '0'
 npm run test:visual
 Remove-Item Env:VISUAL_QA_PUBLISH
 
-# Requer o pacote em release/win-unpacked-BananaAni-1.5.1 (veja docs/BUILD.md)
+# Requer o pacote em release/win-unpacked-BananaAni-1.5.2 (veja docs/BUILD.md)
 npm run test:installed
 ```
 

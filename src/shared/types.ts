@@ -774,9 +774,12 @@ export interface AppApi {
 
 export class AppError extends Error {
   code?: string;
-  constructor(message: string, code?: string) {
+  /** Código HTTP quando o erro veio de uma resposta do servidor. */
+  status?: number;
+  constructor(message: string, code?: string, status?: number) {
     super(message);
     this.name = 'AppError';
     this.code = code;
+    this.status = status;
   }
 }

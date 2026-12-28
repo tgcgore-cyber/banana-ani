@@ -1,6 +1,6 @@
 # Política de privacidade — Banana Ani
 
-Última atualização: 28 de dezembro de 2026 — versão 1.5.1.
+Última atualização: 28 de dezembro de 2026 — versão 1.5.2.
 
 O Banana Ani é um cliente desktop **independente e não oficial** para Windows. O projeto não opera servidores próprios de conta, catálogo, telemetria ou anúncios e não coleta dados pessoais para si.
 
@@ -24,7 +24,7 @@ O Banana Ani só se comunica com os serviços abaixo, sempre por HTTPS:
 
 | Serviço | Endereço | Quando | Finalidade |
 | --- | --- | --- | --- |
-| API oficial do Tomato Animes | `https://prod-api.tomatoanimes.com` e CDN `https://cdn.tomatoanimes.com` | Login, cadastro, validação e renovação de sessão (`/v3/auth/*`, `/tokenlogin/` para sessões antigas), catálogo, episódios, mangás e capas | Autenticar com a conta do próprio usuário e obter o conteúdo oficial solicitado |
+| API oficial do Tomato Animes | `https://prod-api.tomatoanimes.com` e CDN `https://cdn.tomatoanimes.com` | Login, cadastro, validação e renovação de sessão (`/v3/auth/*`, `/tokenlogin/` para sessões antigas), catálogo, episódios e streaming (API v3: `/v3/seasons/*/episodes`, `/v3/episodes/*/stream`), mangás e capas | Autenticar com a conta do próprio usuário e obter o conteúdo oficial solicitado |
 | hCaptcha | `https://*.hcaptcha.com` | Login e cadastro | Desafio de verificação usado pelo login oficial; sujeito às políticas do hCaptcha |
 | MangaDex | `https://api.mangadex.org` e servidores de imagem indicados pela API | Ao abrir capítulos de mangá cuja fonte é o MangaDex | Obter capítulos e páginas públicas |
 | Atualizações do Banana Ani | `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` e `https://github.com/tgcgore-cyber/banana-ani-updates/releases/...` | Checagem automática de versão (~4 s após abrir, a cada 6 h e ao voltar o foco após 30 min) e download do instalador quando há versão nova | Verificar e baixar atualizações; a checagem envia apenas a requisição HTTP comum (IP, user agent e cabeçalhos padrão) |
