@@ -967,15 +967,15 @@ async function captureSettingsExtra(app, win, mock) {
     addCheck(section, 'Botão de verificar atualizações habilitado', !!enabled);
     if (enabled) {
       // O manifesto padrão do mock está na versão atual; simula uma versão nova só nesta checagem manual.
-      mock.state.updateManifest.version = '1.5.0';
+      mock.state.updateManifest.version = '1.6.0';
       await win.click('[data-testid="check-updates-btn"]');
       const status = await until(async () => {
         const el = await win.evaluate(() => document.querySelector('[data-testid="update-status"]')?.getAttribute('data-status'));
         return el === 'available' ? el : null;
       }, 8000, 150);
-      addCheck(section, 'Checagem manual mostra versão 1.5.0 disponível', status === 'available', status || 'sem status');
+      addCheck(section, 'Checagem manual mostra versão 1.6.0 disponível', status === 'available', status || 'sem status');
       const banner = await win.evaluate(() => document.querySelector('[data-testid="app-update-banner"]')?.textContent || '');
-      addCheck(section, 'Aviso global de atualização disponível aparece com a versão 1.5.0', banner.includes('Atualização disponível') && banner.includes('1.5.0'), banner.trim().slice(0, 200));
+      addCheck(section, 'Aviso global de atualização disponível aparece com a versão 1.6.0', banner.includes('Atualização disponível') && banner.includes('1.6.0'), banner.trim().slice(0, 200));
       await win.evaluate(() => {
         document.querySelector('[data-testid="settings-update-section"]')?.scrollIntoView({ block: 'center' });
       });

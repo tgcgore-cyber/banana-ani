@@ -32,7 +32,7 @@ const sampleParts = () => ({
     defaultQuality: 'auto',
     autoNextDelay: 3,
     skipIntroEnabled: true,
-    introDuration: 5,
+    autoSkipIntro: true,
     shortcuts: { playPause: 'KeyK', mute: 'KeyM', invalido: 7 },
     token: 'TOKEN_SECRET_123',
     session: { token: 'SESSION_SECRET_456' },
@@ -75,7 +75,13 @@ const sampleParts = () => ({
     { mangaId: '', chapterId: 'x' },
     null,
   ],
-  animeIntro: { '101': 45, '102': 2, '103': 9999, '104': 'abc' },
+  animeIntro: {
+    '101': { start: 90, end: 135 },
+    '102': 2,
+    '103': 9999,
+    '104': 'abc',
+    '105': { start: 30, end: 20 },
+  },
   contentPrefs: {
     '101': { quality: 'mhd', audio: '1', subtitleId: 'off', extra: 'ignorado' },
     '102': { quality: 42 },
@@ -116,7 +122,11 @@ test('buildBackupPayload copia os dados e sanitiza listas e mapas', () => {
     { mangaId: '502', chapterId: 'ch-1' },
     { mangaId: '502', chapterId: 'ch-2' },
   ]);
-  assert.deepEqual(payload.animeIntro, { '101': 45, '102': 5, '103': 300 });
+  assert.deepEqual(payload.animeIntro, {
+    '101': { start: 90, end: 135 },
+    '102': { start: 0, end: 5 },
+    '103': { start: 0, end: 300 },
+  });
   assert.deepEqual(payload.contentPrefs, {
     '101': { quality: 'mhd', audio: '1', subtitleId: 'off' },
     '103': { audio: '0' },
@@ -213,7 +223,14 @@ test('validateBackupPayload normaliza dados, ignora campos extras e descarta inv
     ],
     mangaHistory: [{ mangaId: '502', chapterId: 'ch-1', page: 1.9, totalPages: 2.9, progress: -2 }],
     mangaChaptersRead: [{ mangaId: '502', chapterId: 'ch-1' }, { mangaId: '502', chapterId: 9 }, { mangaId: '502' }],
-    animeIntro: { '101': 1, '102': 1000, '103': 'x' },
+    animeIntro: {
+      '101': 1,
+      '102': 1000,
+      '103': 'x',
+      '104': { start: 30, end: 90 },
+      '105': { start: 120, end: 60 },
+      '106': { start: 0, end: 0 },
+    },
     contentPrefs: { '101': { quality: 'fhd', lixo: 'x' }, '102': { audio: 3 }, '103': 'nada' },
   };
   const out = validateBackupPayload(raw);
@@ -253,7 +270,11 @@ test('validateBackupPayload normaliza dados, ignora campos extras e descarta inv
   assert.equal(out.mangaHistory[0].completed, false);
 
   assert.deepEqual(out.mangaChaptersRead, [{ mangaId: '502', chapterId: 'ch-1' }]);
-  assert.deepEqual(out.animeIntro, { '101': 5, '102': 300 });
+  assert.deepEqual(out.animeIntro, {
+    '101': { start: 0, end: 5 },
+    '102': { start: 0, end: 300 },
+    '104': { start: 30, end: 90 },
+  });
   assert.deepEqual(out.contentPrefs, { '101': { quality: 'fhd' } });
 });
 

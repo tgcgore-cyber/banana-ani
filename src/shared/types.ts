@@ -193,6 +193,12 @@ export interface ContentPref {
   subtitleId?: string;
 }
 
+/** Intervalo da abertura (abertura/opening) de um anime, em segundos. */
+export interface AnimeIntroRange {
+  start: number;
+  end: number;
+}
+
 export interface StreamInfo {
   episodeId: string;
   animeId: string;
@@ -212,8 +218,10 @@ export interface StreamInfo {
   message?: string;
   /** Preferências salvas pelo usuário para este anime (qualidade/áudio/legenda). */
   prefs?: ContentPref;
-  /** Duração personalizada da abertura deste anime; ausente usa o padrão global. */
-  introOverrideSeconds?: number | null;
+  /** Intervalo da abertura configurado para este anime; ausente significa que não há abertura cadastrada. */
+  intro?: AnimeIntroRange | null;
+  /** Stream servido do armazenamento offline (download concluído). */
+  offline?: boolean;
 }
 
 export interface SearchParams {
@@ -491,10 +499,10 @@ export interface Settings {
   autoPlayNext: boolean;
   autoNextDelay: number;
   resumePlayback: boolean;
-  /** Exibe o botão "Pular abertura" no começo do episódio. */
+  /** Exibe o botão "Pular abertura" quando há abertura configurada para o anime. */
   skipIntroEnabled: boolean;
-  /** Quantos segundos o botão "Pular abertura" avança (5–300). */
-  introDuration: number;
+  /** Pula automaticamente a abertura ao chegar no início do intervalo configurado. */
+  autoSkipIntro: boolean;
   defaultVolume: number;
   defaultRate: number;
   subtitleSize: 'small' | 'medium' | 'large' | 'xlarge';
@@ -507,6 +515,17 @@ export interface Settings {
   autoUpdate: boolean;
   /** URL do manifesto (latest.json) configurada nas Configurações; vazio usa a URL do build. */
   updateServerUrl: string;
+  /** Minimizar/fechar a janela mantém o app rodando na bandeja do sistema. */
+  minimizeToTray: boolean;
+  /** Notificações nativas do Windows (opt-in, silenciosas e só em segundo plano). */
+  desktopNotifications: boolean;
+  /** Ao reabrir, volta para a última tela visitada. */
+  rememberLastScreen: boolean;
+  /** Gera backups locais automáticos na pasta de dados. */
+  autoBackup: boolean;
+  autoBackupFrequency: 'daily' | 'weekly';
+  /** Player externo usado pelo botão "Abrir em player externo". */
+  externalPlayer: 'auto' | 'vlc' | 'mpv';
 }
 
 export interface ProgressInput {
@@ -521,6 +540,111 @@ export interface ProgressInput {
   thumbnail?: string;
   position: number;
   duration: number;
+}
+
+export type DownloadStatus = 'queued' | 'downloading' | 'processing' | 'completed' | 'error';
+
+export interface DownloadItem {
+  episodeId: string;
+  animeId: string;
+  animeTitle: string;
+  animeCover?: string;
+  episodeNumber: string;
+  episodeTitle: string;
+  seasonId?: string;
+  seasonName?: string;
+  thumbnail?: string;
+  qualityId: string;
+  qualityLabel: string;
+  qualityHeight?: number;
+  kind: 'mp4' | 'hls';
+  status: DownloadStatus;
+  /** Progresso de 0 a 100. */
+  progress: number;
+  receivedBytes: number;
+  totalBytes?: number | null;
+  error?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DownloadRequest {
+  animeId: string;
+  episodeId: string;
+  /** Id da qualidade retornada em getStream; vazio/ausente usa a qualidade padrão. */
+  qualityId?: string;
+}
+
+export type StorageCategoryId = 'catalog' | 'covers' | 'mangaPages' | 'downloads' | 'updates' | 'other';
+
+export interface StorageCategoryUsage {
+  id: StorageCategoryId;
+  bytes: number;
+  items?: number;
+}
+
+export interface StorageUsage {
+  categories: StorageCategoryUsage[];
+  totalBytes: number;
+  diskFreeBytes?: number;
+  diskTotalBytes?: number;
+  dataPath: string;
+}
+
+export interface BackupFileInfo {
+  path: string;
+  name: string;
+  size: number;
+  modifiedAt: number;
+  auto: boolean;
+}
+
+export type ExternalPlayerId = 'vlc' | 'mpv';
+
+export interface ExternalPlayerInfo {
+  id: ExternalPlayerId;
+  name: string;
+  path: string;
+  available: boolean;
+}
+
+export interface OpenExternalPlayerInput {
+  animeId: string;
+  episodeId: string;
+  player?: ExternalPlayerId | 'auto';
+}
+
+export interface MiniPlayerRequest {
+  animeId: string;
+  episodeId: string;
+  position?: number;
+  title?: string;
+}
+
+export type MediaCommand = 'play-pause' | 'next' | 'previous' | 'stop';
+
+export interface MediaState {
+  episodeId?: string;
+  title: string;
+  subtitle?: string;
+  artwork?: string;
+  playing: boolean;
+  position?: number;
+  duration?: number;
+  canNext?: boolean;
+  canPrev?: boolean;
+}
+
+export interface DesktopNotificationInput {
+  title: string;
+  body?: string;
+  route?: string;
+  /** Evita notificar duas vezes o mesmo evento (persistido no processo principal). */
+  dedupeKey?: string;
+}
+
+export interface NavCommand {
+  action: 'back' | 'forward';
 }
 
 export interface Bootstrap {
@@ -585,14 +709,42 @@ export interface AppApi {
   prefetchMangaPages(urls: string[]): Promise<number>;
   getUpdates(opts?: { refresh?: boolean }): Promise<UpdatesFeed>;
   markUpdatesSeen(mangaId?: string): Promise<UpdatesFeed>;
-  /** Preferências do player por conteúdo. */
-  getAnimeIntros(): Promise<Record<string, number>>;
-  setAnimeIntro(animeId: string, seconds: number | null): Promise<Record<string, number>>;
+  /** Preferências do player por conteúdo (intervalo da abertura por anime). */
+  getAnimeIntros(): Promise<Record<string, AnimeIntroRange>>;
+  setAnimeIntro(animeId: string, range: AnimeIntroRange | null): Promise<Record<string, AnimeIntroRange>>;
   saveContentPref(animeId: string, pref: ContentPref): Promise<void>;
   /** Marca/desmarca um episódio como assistido manualmente (desmarcar remove do histórico). */
   setEpisodeWatched(input: ProgressInput, watched: boolean): Promise<void>;
+  /** Marca/desmarca vários episódios de uma vez (ex.: temporada inteira). */
+  setEpisodesWatched(inputs: ProgressInput[], watched: boolean): Promise<void>;
   exportBackup(path?: string): Promise<BackupResult>;
   importBackup(path?: string): Promise<BackupResult>;
+  /** Backups locais (automáticos e manuais) disponíveis para restauração. */
+  listBackups(): Promise<BackupFileInfo[]>;
+  createBackupNow(): Promise<BackupFileInfo>;
+  /** Downloads offline de episódios. */
+  getDownloads(): Promise<DownloadItem[]>;
+  startDownload(input: DownloadRequest): Promise<DownloadItem>;
+  cancelDownload(episodeId: string): Promise<void>;
+  retryDownload(episodeId: string): Promise<void>;
+  removeDownload(episodeId: string): Promise<void>;
+  onDownloadsChanged(cb: (items: DownloadItem[]) => void): () => void;
+  /** Uso de armazenamento local por categoria e limpeza seletiva. */
+  getStorageUsage(): Promise<StorageUsage>;
+  clearStorage(category: StorageCategoryId): Promise<StorageUsage>;
+  /** Players externos instalados (VLC/MPV). */
+  getExternalPlayers(): Promise<ExternalPlayerInfo[]>;
+  openExternalPlayer(input: OpenExternalPlayerInput): Promise<void>;
+  /** Janela compacta sempre no topo e foco na janela principal. */
+  openMiniPlayer(input: MiniPlayerRequest): Promise<void>;
+  closeMiniPlayer(): Promise<void>;
+  showMainWindow(): Promise<void>;
+  showNotification(input: DesktopNotificationInput): Promise<void>;
+  /** Estado de reprodução enviado à barra de tarefas/teclas multimídia. */
+  setMediaState(state: MediaState | null): Promise<void>;
+  onNavigate(cb: (command: NavCommand) => void): () => void;
+  onOpenRoute(cb: (route: string) => void): () => void;
+  onMediaCommand(cb: (command: MediaCommand) => void): () => void;
   checkForUpdates(): Promise<UpdateCheckResult>;
   /** Estado atual do download/instalação da atualização (mantido no processo principal). */
   getUpdateInstallState(): Promise<UpdateInstallState>;

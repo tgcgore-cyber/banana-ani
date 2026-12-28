@@ -1,8 +1,10 @@
 import { ipcMain } from 'electron';
 import type { AppService } from './service';
 import { errorMessage } from './service';
+import type { DesktopIntegration } from './desktop';
+import type { MediaState } from '../shared/types';
 
-export function registerIpc(service: AppService): void {
+export function registerIpc(service: AppService, desktop: DesktopIntegration): void {
   const handle = (channel: string, fn: (...args: any[]) => any): void => {
     ipcMain.handle(channel, async (_event, ...args: any[]) => {
       try {
@@ -45,6 +47,7 @@ export function registerIpc(service: AppService): void {
   handle('user:clearHistory', () => service.clearHistory());
   handle('user:saveProgress', (input) => service.saveProgress(input));
   handle('user:setEpisodeWatched', (input, watched) => service.setEpisodeWatched(input, watched));
+  handle('user:setEpisodesWatched', (inputs, watched) => service.setEpisodesWatched(inputs, watched));
   handle('user:mangaFavorites', () => service.getMangaFavorites());
   handle('user:toggleMangaFavorite', (card) => service.toggleMangaFavorite(card));
   handle('user:mangaProgress', (mangaId) => service.getMangaProgress(mangaId));
@@ -55,10 +58,24 @@ export function registerIpc(service: AppService): void {
   handle('user:mangaReadChapters', (mangaId) => service.getMangaReadChapters(mangaId));
   handle('user:setMangaChapterRead', (mangaId, chapterId, read, meta) => service.setMangaChapterRead(mangaId, chapterId, read, meta));
   handle('user:animeIntros', () => service.getAnimeIntros());
-  handle('user:setAnimeIntro', (animeId, seconds) => service.setAnimeIntro(animeId, seconds));
+  handle('user:setAnimeIntro', (animeId, range) => service.setAnimeIntro(animeId, range));
   handle('user:saveContentPref', (animeId, pref) => service.saveContentPref(animeId, pref));
   handle('user:exportBackup', (filePath) => service.exportBackup(filePath));
   handle('user:importBackup', (filePath) => service.importBackup(filePath));
+  handle('user:listBackups', () => service.listBackups());
+  handle('user:createBackupNow', () => service.createBackupNow());
+
+  handle('downloads:get', () => service.getDownloads());
+  handle('downloads:start', (input) => service.startDownload(input));
+  handle('downloads:cancel', (episodeId) => service.cancelDownload(episodeId));
+  handle('downloads:retry', (episodeId) => service.retryDownload(episodeId));
+  handle('downloads:remove', (episodeId) => service.removeDownload(episodeId));
+
+  handle('storage:get', () => service.getStorageUsage());
+  handle('storage:clear', (category) => service.clearStorage(category));
+
+  handle('players:list', () => service.getExternalPlayers());
+  handle('players:open', (input) => service.openExternalPlayer(input));
 
   handle('subtitle:pickLocal', () => service.probeLocalSubtitle());
 
@@ -74,4 +91,21 @@ export function registerIpc(service: AppService): void {
   handle('system:checkUpdates', () => service.checkForUpdates());
   handle('system:getUpdateInstallState', () => service.getUpdateInstallState());
   handle('system:installUpdate', () => service.startUpdateInstall());
+
+  handle('app:openMiniPlayer', (input) => desktop.openMiniPlayer(input));
+  handle('app:closeMiniPlayer', () => desktop.closeMiniPlayer());
+  handle('app:showMainWindow', () => desktop.showMainWindow());
+  handle('app:showNotification', (input) => desktop.showNotification(input));
+
+  // O estado de mídia precisa saber qual janela (principal ou mini player) é a dona.
+  ipcMain.handle('media:updateState', async (event, state: MediaState | null) => {
+    try {
+      desktop.setMediaState(event.sender, state ?? null);
+      return { ok: true, data: null };
+    } catch (err) {
+      return { ok: false, error: { message: errorMessage(err), code: (err as any)?.code } };
+    }
+  });
+
+  service.onDownloadsChanged((items) => desktop.broadcast('app:downloads-changed', items));
 }

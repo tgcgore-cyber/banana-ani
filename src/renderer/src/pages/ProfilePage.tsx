@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  BookOpen,
   Bookmark,
+  CalendarDays,
   CheckCircle2,
   ClipboardCopy,
   Clock3,
@@ -32,7 +34,19 @@ function watchTimeLabel(totalSeconds: number): string {
 }
 
 export default function ProfilePage() {
-  const { profile, mode, history, favorites, settings, updateServer, userDataPath, logout, showToast } = useApp();
+  const {
+    profile,
+    mode,
+    history,
+    favorites,
+    mangaHistory,
+    mangaProgress,
+    settings,
+    updateServer,
+    userDataPath,
+    logout,
+    showToast,
+  } = useApp();
   const navigate = useNavigate();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -41,13 +55,51 @@ export default function ProfilePage() {
     let inProgress = 0;
     let completed = 0;
     let watchedSeconds = 0;
+    let weekSeconds = 0;
+    let monthSeconds = 0;
+
+    // Semana atual começando na segunda-feira; mês atual desde o dia 1.
+    const now = new Date();
+    const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    startOfWeek.setDate(startOfWeek.getDate() - ((startOfWeek.getDay() + 6) % 7));
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const weekStart = startOfWeek.getTime();
+    const monthStart = startOfMonth.getTime();
+
+    const perAnime = new Map<string, { animeId: string; title: string; seconds: number }>();
     for (const h of history) {
+      const seconds = Math.max(0, Math.min(h.position, h.duration > 0 ? h.duration : h.position));
       if (h.percentage >= 0.95) completed += 1;
       else if (h.percentage > 0.004) inProgress += 1;
-      watchedSeconds += Math.min(h.position, h.duration || h.position);
+      watchedSeconds += seconds;
+      if (h.updatedAt >= weekStart) weekSeconds += seconds;
+      if (h.updatedAt >= monthStart) monthSeconds += seconds;
+      const entry = perAnime.get(h.animeId) ?? { animeId: h.animeId, title: h.animeTitle, seconds: 0 };
+      entry.seconds += seconds;
+      if (h.animeTitle) entry.title = h.animeTitle;
+      perAnime.set(h.animeId, entry);
     }
-    return { inProgress, completed, watchedSeconds };
-  }, [history]);
+    const topAnimes = [...perAnime.values()]
+      .filter((a) => a.seconds > 0)
+      .sort((a, b) => b.seconds - a.seconds)
+      .slice(0, 5);
+
+    const mangaCompletedChapters = mangaHistory.filter((h) => h.completed).length;
+    const mangaList = [...mangaProgress].sort((a, b) => b.updatedAt - a.updatedAt);
+    const mangaInProgress = mangaList.filter((p) => !p.completed).length;
+
+    return {
+      inProgress,
+      completed,
+      watchedSeconds,
+      weekSeconds,
+      monthSeconds,
+      topAnimes,
+      mangaCompletedChapters,
+      mangaInProgress,
+      mangaList,
+    };
+  }, [history, mangaHistory, mangaProgress]);
 
   const handleOpenFolder = async () => {
     setBusy('folder');
@@ -174,6 +226,134 @@ export default function ProfilePage() {
           </span>
           <span className="stat-value">{watchTimeLabel(stats.watchedSeconds)}</span>
           <span className="stat-label">Tempo assistido (aprox.)</span>
+        </div>
+        <div className="stat-card stat-card-time">
+          <span className="stat-icon">
+            <Clock3 size={19} />
+          </span>
+          <span className="stat-value" data-testid="stat-week-value">{watchTimeLabel(stats.weekSeconds)}</span>
+          <span className="stat-label">Tempo nesta semana</span>
+        </div>
+        <div className="stat-card stat-card-time">
+          <span className="stat-icon">
+            <CalendarDays size={19} />
+          </span>
+          <span className="stat-value" data-testid="stat-month-value">{watchTimeLabel(stats.monthSeconds)}</span>
+          <span className="stat-label">Tempo neste mês</span>
+        </div>
+      </section>
+
+      <section className="profile-insights" data-testid="profile-insights" aria-label="Estatísticas detalhadas">
+        <div className="panel-card stat-panel">
+          <div className="panel-card-head">
+            <h3>
+              <MonitorPlay size={18} /> Tempo assistido
+            </h3>
+          </div>
+          <div className="period-stats" data-testid="stats-periods">
+            <div className="period-stat">
+              <span>Esta semana</span>
+              <strong data-testid="stats-week">{watchTimeLabel(stats.weekSeconds)}</strong>
+              <small>desde segunda-feira</small>
+            </div>
+            <div className="period-stat">
+              <span>Este mês</span>
+              <strong data-testid="stats-month">{watchTimeLabel(stats.monthSeconds)}</strong>
+              <small>desde o dia 1</small>
+            </div>
+            <div className="period-stat">
+              <span>Episódios concluídos</span>
+              <strong data-testid="stats-episodes-completed">{stats.completed}</strong>
+              <small>{stats.inProgress} em andamento</small>
+            </div>
+          </div>
+
+          <h4 className="stats-subheading">Animes mais assistidos</h4>
+          {stats.topAnimes.length > 0 ? (
+            <div className="top-animes" data-testid="stats-top-animes">
+              {stats.topAnimes.map((a, i) => {
+                const max = stats.topAnimes[0]?.seconds || 1;
+                const pct = Math.max(4, Math.round((a.seconds / max) * 100));
+                return (
+                  <Link
+                    key={a.animeId}
+                    to={`/anime/${encodeURIComponent(a.animeId)}`}
+                    className="top-anime-row"
+                    data-testid={`stats-top-anime-${i}`}
+                  >
+                    <span className="top-anime-rank">{i + 1}</span>
+                    <span className="top-anime-title" title={a.title}>
+                      {a.title}
+                    </span>
+                    <span className="top-anime-bar" aria-hidden="true">
+                      <span style={{ width: `${pct}%` }} />
+                    </span>
+                    <span className="top-anime-time">{watchTimeLabel(a.seconds)}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="panel-hint" data-testid="stats-top-animes-empty">
+              Assista episódios para ver seus animes mais assistidos.
+            </p>
+          )}
+        </div>
+
+        <div className="panel-card stat-panel">
+          <div className="panel-card-head">
+            <h3>
+              <BookOpen size={18} /> Progresso de mangás
+            </h3>
+            <InfoPill>{stats.mangaList.length} {stats.mangaList.length === 1 ? 'mangá' : 'mangás'}</InfoPill>
+          </div>
+          <div className="period-stats manga-stats" data-testid="stats-manga">
+            <div className="period-stat">
+              <span>Capítulos concluídos</span>
+              <strong data-testid="stats-manga-completed">{stats.mangaCompletedChapters}</strong>
+              <small>no histórico de mangás</small>
+            </div>
+            <div className="period-stat">
+              <span>Em leitura</span>
+              <strong data-testid="stats-manga-reading">{stats.mangaInProgress}</strong>
+              <small>mangás em andamento</small>
+            </div>
+          </div>
+          {stats.mangaList.length > 0 ? (
+            <div className="manga-progress-list" data-testid="stats-manga-list">
+              {stats.mangaList.slice(0, 6).map((p) => {
+                const fraction = p.completed ? 1 : Math.max(0, Math.min(1, p.pageProgress));
+                const pct = Math.round(fraction * 100);
+                return (
+                  <Link
+                    key={p.mangaId}
+                    to={`/manga/${encodeURIComponent(p.mangaId)}`}
+                    className="manga-progress-row"
+                    data-testid={`stats-manga-${p.mangaId}`}
+                  >
+                    <span className="manga-progress-cover">
+                      {p.mangaCover ? <img src={p.mangaCover} alt="" loading="lazy" /> : <BookOpen size={16} />}
+                    </span>
+                    <span className="manga-progress-info">
+                      <strong title={p.mangaTitle}>{p.mangaTitle}</strong>
+                      <small>
+                        {p.chapterTitle}
+                        {p.chapterNumber ? ` · Cap. ${p.chapterNumber}` : ''}
+                      </small>
+                      <span className="manga-progress-bar" aria-hidden="true">
+                        <span style={{ width: `${pct}%` }} />
+                      </span>
+                    </span>
+                    <span className="manga-progress-value">{p.completed ? 'Concluído' : `${pct}%`}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="panel-hint" data-testid="stats-manga-empty">
+              Nenhuma leitura de mangá registrada ainda.
+            </p>
+          )}
         </div>
       </section>
 

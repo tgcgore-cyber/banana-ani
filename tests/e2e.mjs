@@ -1,12 +1,15 @@
 ﻿// Teste ponta a ponta do Banana Ani.
 // Sobe uma API oficial simulada local (tests/mockApi.mjs), abre o aplicativo Electron
-// com dados de usuário isolados e percorre todo o roteiro funcional (seções A a W):
+// com dados de usuário isolados e percorre todo o roteiro funcional (seções A a AF):
 // início, catálogo, busca, mangás, detalhes, player MP4/HLS, legendas locais,
 // favoritos, histórico, perfil, configurações, persistência, fechar/reabrir e SQLite,
 // além de recursos avançados (leitor de mangá, player, backup, descoberta,
-// atualizações e checagem de nova versão).
+// atualizações, checagem de nova versão, downloads offline, ferramentas de
+// episódios, estatísticas, mini player, atalhos/última tela, opções do leitor,
+// virtualização, armazenamento e backup/players externos).
 //
 // Uso: npm run test:e2e   (gera %TEMP%/opencode/e2e/e2e_result.json, e2e_logs.json e shots/)
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -881,7 +884,7 @@ async function main() {
     await shot(win1, '01-home');
     await waitTextNeed('A', 'Marca Banana Ani exibida na barra lateral', win1, '.sidebar .brand-text', 'Banana Ani', { timeout: 5000 });
     const navHrefs = await attrs(win1, 'a.nav-item', 'href');
-    check('A', 'Navegação lateral completa', JSON.stringify(navHrefs) === JSON.stringify(['#/', '#/catalogo', '#/buscar', '#/mangas', '#/favoritos', '#/historico', '#/perfil', '#/configuracoes']), navHrefs);
+    check('A', 'Navegação lateral completa', JSON.stringify(navHrefs) === JSON.stringify(['#/', '#/catalogo', '#/buscar', '#/mangas', '#/favoritos', '#/historico', '#/downloads', '#/perfil', '#/configuracoes']), navHrefs);
     check('A', 'Item ativo inicial é Início', (await attr(win1, 'a.nav-item.is-active', 'href')) === '#/');
 
     // =====================================================================
@@ -1840,7 +1843,7 @@ async function main() {
     await click(win1, '[data-testid="profile-copy-diag"]');
     const diag = await until(async () => {
       const c = await getClipboard(app1);
-      return c && c.includes('Banana Ani 1.4.5') ? c : null;
+      return c && c.includes('Banana Ani 1.5.0') ? c : null;
     }, { timeout: 5000, interval: 120 });
     need('M', 'Diagnóstico copiado para a área de transferência', !!diag, String(diag).slice(0, 200));
     check('M', 'Diagnóstico informa modo live', diag.includes('Modo: Conta oficial (live)'), diag.slice(0, 300));
@@ -1868,7 +1871,7 @@ async function main() {
     await goto(win1, 'N', '#/configuracoes');
     await waitCountNeed('N', 'Página de configurações aberta', win1, '[data-testid="settings-page"]', 1, { timeout: 8000 });
     const cardTitles = await texts(win1, '[data-testid="settings-page"] .panel-card-head h3');
-    check('N', 'Seções de configurações na ordem esperada', JSON.stringify(cardTitles) === JSON.stringify(['Aparência', 'Reprodução', 'Legendas', 'Atalhos de teclado do player', 'Sistema', 'Sobre as configurações']), cardTitles);
+    check('N', 'Seções de configurações na ordem esperada', JSON.stringify(cardTitles) === JSON.stringify(['Aparência', 'Reprodução', 'Legendas', 'Atalhos de teclado do player', 'Sistema', 'Armazenamento', 'Sobre as configurações']), cardTitles);
     await waitCountNeed('N', 'Lista de atalhos tem 10 ações', win1, '[data-testid^="shortcut-row-"]', 10, { timeout: 5000 });
     await waitCountNeed('N', 'Seletor de cor tem 6 opções', win1, '[data-testid^="accent-"]', 6, { timeout: 5000 });
     // Aparência
@@ -1935,10 +1938,32 @@ async function main() {
       const s = await getSettings(win1);
       return s && s.skipIntroEnabled === true && (await attr(win1, skipSwitch, 'aria-checked')) === 'true';
     }, 5000, 120);
-    await setRange(win1, '[data-testid="setting-intro-duration"]', 5);
-    await waitSettings(win1, (s) => s.introDuration === 5);
-    await waitTextNeed('N', 'Duração da abertura exibe 0:05', win1, '[data-testid="setting-intro-duration-value"]', '0:05', { timeout: 4000 });
-    check('N', 'Duração da abertura salva em 5 segundos', (await getSettings(win1)).introDuration === 5, (await getSettings(win1)).introDuration);
+    const autoSkipSwitch = '[data-testid="setting-auto-skip-intro-row"] [role="switch"]';
+    check('N', 'Switch Pular abertura automaticamente inicia desligado', (await attr(win1, autoSkipSwitch, 'aria-checked')) === 'false');
+    await click(win1, autoSkipSwitch);
+    await waitUntilNeed('N', 'Ativar Pular abertura automaticamente persiste preferência', async () => {
+      const s = await getSettings(win1);
+      return s && s.autoSkipIntro === true && (await attr(win1, autoSkipSwitch, 'aria-checked')) === 'true';
+    }, 5000, 120);
+    await click(win1, autoSkipSwitch);
+    await waitUntilNeed('N', 'Desativar Pular abertura automaticamente persiste preferência', async () => {
+      const s = await getSettings(win1);
+      return s && s.autoSkipIntro === false && (await attr(win1, autoSkipSwitch, 'aria-checked')) === 'false';
+    }, 5000, 120);
+    check('N', 'Duração global de abertura não existe mais nas configurações', (await getSettings(win1)).introDuration === undefined && (await count(win1, '[data-testid="setting-intro-duration"]')) === 0);
+    const extPlayerSel = '[data-testid="setting-external-player"]';
+    await waitUntilNeed('N', 'Seletor de player externo tem opções auto, vlc e mpv', async () => {
+      const opts = await win1.evaluate((sel) => Array.from(document.querySelectorAll(`${sel} option`)).map((o) => o.value), extPlayerSel);
+      return JSON.stringify(opts) === JSON.stringify(['auto', 'vlc', 'mpv']) ? opts : null;
+    }, 4000, 100);
+    check('N', 'Player externo inicia em detecção automática', (await elValue(win1, extPlayerSel)) === 'auto', await elValue(win1, extPlayerSel));
+    await selectOpt(win1, extPlayerSel, 'vlc');
+    await waitSettings(win1, (s) => s.externalPlayer === 'vlc');
+    await selectOpt(win1, extPlayerSel, 'mpv');
+    await waitSettings(win1, (s) => s.externalPlayer === 'mpv');
+    await selectOpt(win1, extPlayerSel, 'auto');
+    await waitSettings(win1, (s) => s.externalPlayer === 'auto');
+    check('N', 'Player externo volta para detecção automática', (await getSettings(win1)).externalPlayer === 'auto', (await getSettings(win1)).externalPlayer);
     // Legendas
     await selectOpt(win1, '[data-testid="setting-subtitle-size"]', 'large');
     await waitUntilNeed('N', 'Tamanho grande de legenda aplica 24px na pré-visualização', async () => (await styleOf(win1, '.subtitle-preview-line', 'fontSize')) === '24px', 5000, 120, async () => `fontSize=${await styleOf(win1, '.subtitle-preview-line', 'fontSize')}`);
@@ -2020,6 +2045,62 @@ async function main() {
       return e.openedPaths.some((p) => normPath(p) === normPath(USER_DATA));
     }, 5000, 120, async () => JSON.stringify((await getE2E(app1)).openedPaths));
     await waitCountNeed('N', 'Opção Iniciar com o Windows está presente', win1, '[data-testid="setting-autostart-row"] [role="switch"]', 1);
+    await waitCountNeed('N', 'Seção de backup local aparece nas configurações', win1, '[data-testid="settings-backup-section"]', 1);
+    await waitCountNeed('N', 'Bloco de backup automático aparece nas configurações', win1, '[data-testid="backup-auto"]', 1);
+    const traySwitch = '[data-testid="setting-minimize-to-tray-row"] [role="switch"]';
+    check('N', 'Switch Minimizar para bandeja inicia desligado', (await attr(win1, traySwitch, 'aria-checked')) === 'false');
+    await click(win1, traySwitch);
+    await waitUntilNeed('N', 'Ativar minimizar para bandeja persiste preferência', async () => {
+      const s = await getSettings(win1);
+      return s && s.minimizeToTray === true && (await attr(win1, traySwitch, 'aria-checked')) === 'true';
+    }, 5000, 120);
+    await click(win1, traySwitch);
+    await waitUntilNeed('N', 'Desativar minimizar para bandeja restaura preferência', async () => {
+      const s = await getSettings(win1);
+      return s && s.minimizeToTray === false && (await attr(win1, traySwitch, 'aria-checked')) === 'false';
+    }, 5000, 120);
+    const notifSwitch = '[data-testid="setting-desktop-notifications-row"] [role="switch"]';
+    check('N', 'Switch Notificações nativas inicia desligado', (await attr(win1, notifSwitch, 'aria-checked')) === 'false');
+    await click(win1, notifSwitch);
+    await waitUntilNeed('N', 'Ativar notificações nativas persiste preferência', async () => {
+      const s = await getSettings(win1);
+      return s && s.desktopNotifications === true && (await attr(win1, notifSwitch, 'aria-checked')) === 'true';
+    }, 5000, 120);
+    await click(win1, notifSwitch);
+    await waitUntilNeed('N', 'Desativar notificações nativas persiste preferência', async () => {
+      const s = await getSettings(win1);
+      return s && s.desktopNotifications === false && (await attr(win1, notifSwitch, 'aria-checked')) === 'false';
+    }, 5000, 120);
+    const lastScreenSwitch = '[data-testid="setting-remember-last-screen-row"] [role="switch"]';
+    check('N', 'Switch Lembrar última tela inicia ligado', (await attr(win1, lastScreenSwitch, 'aria-checked')) === 'true');
+    await click(win1, lastScreenSwitch);
+    await waitUntilNeed('N', 'Desativar lembrar última tela persiste preferência', async () => {
+      const s = await getSettings(win1);
+      return s && s.rememberLastScreen === false && (await attr(win1, lastScreenSwitch, 'aria-checked')) === 'false';
+    }, 5000, 120);
+    await click(win1, lastScreenSwitch);
+    await waitUntilNeed('N', 'Reativar lembrar última tela persiste preferência', async () => {
+      const s = await getSettings(win1);
+      return s && s.rememberLastScreen === true && (await attr(win1, lastScreenSwitch, 'aria-checked')) === 'true';
+    }, 5000, 120);
+    const autoBackupSwitch = '[data-testid="setting-auto-backup-row"] [role="switch"]';
+    check('N', 'Switch Backup automático inicia ligado', (await attr(win1, autoBackupSwitch, 'aria-checked')) === 'true');
+    await click(win1, autoBackupSwitch);
+    await waitUntilNeed('N', 'Desativar backup automático desabilita frequência', async () => {
+      const s = await getSettings(win1);
+      return s && s.autoBackup === false && (await attr(win1, autoBackupSwitch, 'aria-checked')) === 'false' && (await isDisabled(win1, '[data-testid="setting-backup-frequency"]')) === true;
+    }, 5000, 120);
+    await click(win1, autoBackupSwitch);
+    await waitUntilNeed('N', 'Reativar backup automático habilita frequência', async () => {
+      const s = await getSettings(win1);
+      return s && s.autoBackup === true && (await attr(win1, autoBackupSwitch, 'aria-checked')) === 'true' && (await isDisabled(win1, '[data-testid="setting-backup-frequency"]')) === false;
+    }, 5000, 120);
+    check('N', 'Frequência do backup inicia diária', (await elValue(win1, '[data-testid="setting-backup-frequency"]')) === 'daily', await elValue(win1, '[data-testid="setting-backup-frequency"]'));
+    await selectOpt(win1, '[data-testid="setting-backup-frequency"]', 'weekly');
+    await waitSettings(win1, (s) => s.autoBackupFrequency === 'weekly');
+    await selectOpt(win1, '[data-testid="setting-backup-frequency"]', 'daily');
+    await waitSettings(win1, (s) => s.autoBackupFrequency === 'daily');
+    check('N', 'Backup automático volta para frequência diária', (await getSettings(win1)).autoBackupFrequency === 'daily', (await getSettings(win1)).autoBackupFrequency);
     await waitUntilNeed('N', 'Switch de continuar assistindo na home inicia ligado', async () => (await attr(win1, '[data-testid="setting-show-continue-row"] [role="switch"]', 'aria-checked')) === 'true', 4000, 100);
     await click(win1, '[data-testid="setting-show-continue-row"] [role="switch"]');
     await waitSettings(win1, (s) => s.showContinueOnHome === false);
@@ -2041,7 +2122,9 @@ async function main() {
     need('N', 'Configurações finais puderam ser lidas', !!snapshot1);
     const expScalars = {
       accent: 'banana', sidebarCollapsed: false, reduceMotion: false, defaultQuality: 'auto', autoPlayNext: true,
-      autoNextDelay: 3, resumePlayback: true, skipIntroEnabled: true, introDuration: 5,
+      autoNextDelay: 3, resumePlayback: true, skipIntroEnabled: true, autoSkipIntro: false,
+      externalPlayer: 'auto', minimizeToTray: false, desktopNotifications: false, rememberLastScreen: true,
+      autoBackup: true, autoBackupFrequency: 'daily',
       subtitleSize: 'medium', subtitleColor: 'white', subtitleBackground: 'dark',
       subtitleOffset: 0, showContinueOnHome: true,
     };
@@ -2059,7 +2142,12 @@ async function main() {
     const boot2 = await launchApp();
     app2 = boot2.app;
     win2 = boot2.win;
-    await waitCountNeed('O', 'Aplicativo reabre na página inicial', win2, '[data-testid="home-page"]', 1, { timeout: 25000 });
+    await waitCountNeed('O', 'Aplicativo reabre na última tela salva (Configurações)', win2, '[data-testid="settings-page"]', 1, { timeout: 25000 });
+    check('O', 'Rota reaberta é Configurações', hashPath(win2.url()) === '#/configuracoes', hashOf(win2.url()));
+    const lastScreenO = await win2.evaluate(() => localStorage.getItem('bananaani:lastScreen:v1'));
+    check('O', 'Última tela persistida no localStorage é /configuracoes', lastScreenO === '/configuracoes', lastScreenO);
+    await goto(win2, 'O', '#/');
+    await waitCountNeed('O', 'Aplicativo volta para a página inicial', win2, '[data-testid="home-page"]', 1, { timeout: 12000 });
     await waitTextNeed('O', 'Destaque da home é restaurado ao reabrir', win2, '.hero-title', 'Aventura Estelar', { timeout: 15000 });
     await waitCountNeed('O', 'Home reaberta mostra 2 animes em continuar assistindo (um cartão por anime)', win2, '[data-testid="continue-row"] .landscape-card', 2, { timeout: 12000 });
     const contIds2 = await attrs(win2, '[data-testid="continue-row"] .landscape-card', 'data-testid');
@@ -2101,15 +2189,8 @@ async function main() {
       w: 640, h: 360, minTime: 0.2, titleRe: /^Ep\. 3 • /, urlRe: /#\/assistir\/1021\?anime=101/, srcRe: /\/media\/ep1\.mp4/, resumeFrom: saved1021b.position,
     });
     await showControls(win2);
-    await waitCountNeed('O', 'Botão Pular abertura aparece no começo do episódio 1021', win2, '[data-testid="skip-intro-btn"]', 1, { timeout: 5000 });
-    check('O', 'Pular abertura fica na barra inferior, dentro das ações rápidas e sem próximo no último episódio', (await count(win2, '[data-testid="player-controls"] [data-testid="player-quick-actions"] [data-testid="skip-intro-btn"]')) === 1 && (await count(win2, '[data-testid="next-episode-quick"]')) === 0 && (await count(win2, '[data-testid="player-shell"] > [data-testid="player-quick-actions"]')) === 0);
-    const skipText = await text(win2, '[data-testid="skip-intro-btn"]');
-    check('O', 'Botão Pular abertura mostra rótulo e duração configurada', !!skipText && skipText.includes('Pular abertura') && skipText.includes('+0:05'), skipText);
-    const beforeSkip = await videoState(win2);
-    const skipHud = await hudAfter(win2, () => click(win2, '[data-testid="skip-intro-btn"]'), 'Abertura pulada (+0:05)', 2500);
-    const afterSkip = await waitVideo(win2, (s) => s.t >= beforeSkip.t + 4.2 && s.t <= beforeSkip.t + 6.5, 3000);
-    need('O', 'Pular abertura avança 5s com HUD sem encerrar o episódio', !!skipHud.ok && !!afterSkip && afterSkip.ended === false && afterSkip.t < afterSkip.dur - 1, { hud: skipHud.text, before: beforeSkip.t, after: afterSkip && afterSkip.t, dur: afterSkip && afterSkip.dur });
-    check('O', 'Episódio continua em reprodução após pular abertura', !!afterSkip && afterSkip.paused === false, afterSkip && { paused: afterSkip.paused, t: afterSkip.t });
+    await waitCountNeed('O', 'Sem abertura configurada para o anime, botão Pular abertura não aparece', win2, '[data-testid="skip-intro-btn"]', 0, { timeout: 2500 });
+    check('O', 'Último episódio não mostra próximo episódio nas ações rápidas', (await count(win2, '[data-testid="next-episode-quick"]')) === 0 && (await count(win2, '[data-testid="player-shell"] > [data-testid="player-quick-actions"]')) === 0);
     await blur(win2);
     await press(win2, 'k');
     const pausedK1 = await waitVideo(win2, (s) => s.paused === true, 3000);
@@ -2142,7 +2223,12 @@ async function main() {
     check('O', 'Tamanho de legenda persiste médio', (await elValue(win2, '[data-testid="setting-subtitle-size"]')) === 'medium', await elValue(win2, '[data-testid="setting-subtitle-size"]'));
     check('O', 'Qualidade preferida persiste automática', (await elValue(win2, '[data-testid="setting-quality"]')) === 'auto', await elValue(win2, '[data-testid="setting-quality"]'));
     check('O', 'Switch Pular abertura persiste ligado', (await attr(win2, '[data-testid="setting-skip-intro-row"] [role="switch"]', 'aria-checked')) === 'true');
-    check('O', 'Duração da abertura persiste em 5s', (await elValue(win2, '[data-testid="setting-intro-duration"]')) === '5' && (await text(win2, '[data-testid="setting-intro-duration-value"]')) === '0:05', { value: await elValue(win2, '[data-testid="setting-intro-duration"]'), label: await text(win2, '[data-testid="setting-intro-duration-value"]') });
+    check('O', 'Pular abertura automaticamente persiste desligado', (await attr(win2, '[data-testid="setting-auto-skip-intro-row"] [role="switch"]', 'aria-checked')) === 'false');
+    check('O', 'Player externo persiste em detecção automática', (await elValue(win2, '[data-testid="setting-external-player"]')) === 'auto', await elValue(win2, '[data-testid="setting-external-player"]'));
+    check('O', 'Minimizar para bandeja persiste desligado', (await attr(win2, '[data-testid="setting-minimize-to-tray-row"] [role="switch"]', 'aria-checked')) === 'false');
+    check('O', 'Notificações nativas persistem desligadas', (await attr(win2, '[data-testid="setting-desktop-notifications-row"] [role="switch"]', 'aria-checked')) === 'false');
+    check('O', 'Lembrar última tela persiste ligado', (await attr(win2, '[data-testid="setting-remember-last-screen-row"] [role="switch"]', 'aria-checked')) === 'true');
+    check('O', 'Backup automático persiste ligado com frequência diária', (await attr(win2, '[data-testid="setting-auto-backup-row"] [role="switch"]', 'aria-checked')) === 'true' && (await elValue(win2, '[data-testid="setting-backup-frequency"]')) === 'daily' && (await isDisabled(win2, '[data-testid="setting-backup-frequency"]')) === false);
     check('O', 'Mostrar continuar assistindo persiste ligado', (await attr(win2, '[data-testid="setting-show-continue-row"] [role="switch"]', 'aria-checked')) === 'true');
     check('O', 'Atalho de volume para cima persiste como ↑', (await attr(win2, '[data-testid="shortcut-value-volumeUp"]', 'data-combo')) === 'ArrowUp' && (await text(win2, '[data-testid="shortcut-value-volumeUp"]')) === '↑', await text(win2, '[data-testid="shortcut-value-volumeUp"]'));
     check('O', 'Atalho de mudo persiste como M', (await attr(win2, '[data-testid="shortcut-value-mute"]', 'data-combo')) === 'KeyM' && (await text(win2, '[data-testid="shortcut-value-mute"]')) === 'M', await text(win2, '[data-testid="shortcut-value-mute"]'));
@@ -2194,7 +2280,7 @@ async function main() {
       need('P', 'SQLite settings contém preferências', !!dbSettings);
       check('P', 'SQLite settings: aparência e reprodução', dbSettings.accent === 'banana' && Math.abs(Number(dbSettings.defaultVolume) - 0.8) <= 0.001 && dbSettings.autoNextDelay === 3 && dbSettings.showContinueOnHome === true, { accent: dbSettings.accent, vol: dbSettings.defaultVolume, delay: dbSettings.autoNextDelay, cont: dbSettings.showContinueOnHome });
       check('P', 'SQLite settings: legendas', dbSettings.subtitleSize === 'medium' && dbSettings.subtitleColor === 'white' && dbSettings.subtitleBackground === 'dark' && dbSettings.defaultQuality === 'auto', { size: dbSettings.subtitleSize, color: dbSettings.subtitleColor, bg: dbSettings.subtitleBackground, q: dbSettings.defaultQuality });
-      check('P', 'SQLite settings: pular abertura e duração', dbSettings.skipIntroEnabled === true && dbSettings.introDuration === 5, { skipIntroEnabled: dbSettings.skipIntroEnabled, introDuration: dbSettings.introDuration });
+      check('P', 'SQLite settings: abertura por anime, players externos e integração desktop', dbSettings.skipIntroEnabled === true && dbSettings.autoSkipIntro === false && dbSettings.externalPlayer === 'auto' && dbSettings.minimizeToTray === false && dbSettings.desktopNotifications === false && dbSettings.rememberLastScreen === true && dbSettings.autoBackup === true && dbSettings.autoBackupFrequency === 'daily' && !('introDuration' in dbSettings), { skipIntroEnabled: dbSettings.skipIntroEnabled, autoSkipIntro: dbSettings.autoSkipIntro, externalPlayer: dbSettings.externalPlayer, minimizeToTray: dbSettings.minimizeToTray, desktopNotifications: dbSettings.desktopNotifications, rememberLastScreen: dbSettings.rememberLastScreen, autoBackup: dbSettings.autoBackup, autoBackupFrequency: dbSettings.autoBackupFrequency, introDuration: dbSettings.introDuration });
       check('P', 'SQLite settings: atalhos restaurados', dbSettings.shortcuts && dbSettings.shortcuts.playPause === 'Space' && dbSettings.shortcuts.volumeUp === 'ArrowUp' && dbSettings.shortcuts.mute === 'KeyM', dbSettings.shortcuts);
       const catCounts = db.prepare('SELECT kind, COUNT(*) AS n FROM catalog_index GROUP BY kind').all();
       const catMap = Object.fromEntries(catCounts.map((r) => [String(r.kind), Number(r.n)]));
@@ -2232,10 +2318,16 @@ async function main() {
     const boot3 = await launchApp();
     app3 = boot3.app;
     win3 = boot3.win;
-    await waitCountNeed('Q', 'Home carrega com a sessão restaurada', win3, '[data-testid="home-page"]', 1, { timeout: 25000 });
+    await waitCountNeed('Q', 'Aplicativo reabre na última tela salva (Configurações)', win3, '[data-testid="settings-page"]', 1, { timeout: 25000 });
+    check('Q', 'Rota reaberta é Configurações', hashPath(win3.url()) === '#/configuracoes', hashOf(win3.url()));
+    const lastScreenQ = await win3.evaluate(() => localStorage.getItem('bananaani:lastScreen:v1'));
+    check('Q', 'Última tela persistida no localStorage é /configuracoes', lastScreenQ === '/configuracoes', lastScreenQ);
+    await goto(win3, 'Q', '#/');
+    await waitCountNeed('Q', 'Home carrega com a sessão restaurada', win3, '[data-testid="home-page"]', 1, { timeout: 12000 });
     await waitTextNeed('Q', 'Destaque da home é Aventura Estelar', win3, '.hero-title', 'Aventura Estelar', { timeout: 15000 });
     const navHrefsQ = await attrs(win3, 'a.nav-item', 'href');
-    check('Q', 'Sidebar mantém exatamente os 8 itens principais', JSON.stringify(navHrefsQ) === JSON.stringify(['#/', '#/catalogo', '#/buscar', '#/mangas', '#/favoritos', '#/historico', '#/perfil', '#/configuracoes']), navHrefsQ);
+    check('Q', 'Sidebar mantém exatamente os 9 itens principais', JSON.stringify(navHrefsQ) === JSON.stringify(['#/', '#/catalogo', '#/buscar', '#/mangas', '#/favoritos', '#/historico', '#/downloads', '#/perfil', '#/configuracoes']), navHrefsQ);
+    check('Q', 'Item Downloads fica na sidebar com data-testid próprio', (await count(win3, 'a.nav-item[data-testid="nav-downloads"][href="#/downloads"]')) === 1);
     check('Q', 'Atualizações é item separado com data-testid e href próprios', (await count(win3, 'a.nav-updates-item[data-testid="nav-updates"][href="#/atualizacoes"]')) === 1 && (await count(win3, 'a.nav-item[href="#/atualizacoes"]')) === 0);
     check('Q', 'Badge de atualizações não usa nav-badge nem nav-item', (await count(win3, 'a.nav-item .updates-badge')) === 0 && (await count(win3, '.updates-badge')) === 0, await count(win3, '.updates-badge'));
     await waitCountNeed('Q', 'Home mantém 3 blocos de categoria', win3, '.category-tile', 3, { timeout: 8000 });
@@ -2443,7 +2535,7 @@ async function main() {
       const raw = await win3.evaluate(() => localStorage.getItem('bananaani:mangaReaderPrefs:v1'));
       try {
         const p = JSON.parse(raw || 'null');
-        return p && p.mode === 'scroll' && p.zoom === 100 && p.autoAdvance === false ? p : null;
+        return p && p.mode === 'scroll' && p.zoom === 100 && p.autoAdvance === false && p.fit === 'free' && p.rtl === false && p.brightness === 100 && p.filter === 'none' && p.webtoonGap === 10 ? p : null;
       } catch {
         return null;
       }
@@ -2512,39 +2604,67 @@ async function main() {
     await showControls(win3);
     await click(win3, '[data-testid="settings-btn"]');
     await waitCountNeed('R', 'Painel de ajustes abre no player', win3, '[data-testid="panel-content-settings"]', 1, { timeout: 5000 });
-    await waitTextNeed('R', 'Resumo inicial de abertura usa o padrão global de 5s', win3, '[data-testid="intro-override-summary"]', 'Usando o padrão global: 0:05 (5s).');
-    await fill(win3, '[data-testid="intro-override-input"]', '12');
-    await click(win3, '[data-testid="intro-override-save"]');
-    await waitTextNeed('R', 'Resumo de abertura muda para 12s personalizados', win3, '[data-testid="intro-override-summary"]', 'Personalizado para este anime: 0:12 (12s).');
-    await waitToastNeed('R', 'Salvar abertura do anime exibe toast', win3, 'Abertura de 0:12 salva para este anime.', 5000);
+    await waitCountNeed('R', 'Bloco de abertura por anime aparece no painel', win3, '[data-testid="intro-range-group"]', 1, { timeout: 4000 });
+    await waitTextNeed('R', 'Resumo inicial indica que nenhuma abertura foi configurada para o anime', win3, '[data-testid="intro-range-summary"]', 'Nenhuma abertura configurada para este anime. Informe início e fim em segundos ou capture a posição atual do vídeo.');
+    need('R', 'Botão Remover abertura fica desabilitado sem configuração', (await isDisabled(win3, '[data-testid="intro-range-clear"]')) === true);
+    await waitCountNeed('R', 'Botão Pular abertura não aparece sem abertura configurada', win3, '[data-testid="skip-intro-btn"]', 0, { timeout: 3000 });
+    await fill(win3, '[data-testid="intro-start-input"]', '10');
+    await fill(win3, '[data-testid="intro-end-input"]', '5');
+    await click(win3, '[data-testid="intro-range-save"]');
+    await waitTextNeed('R', 'Intervalo inválido exibe erro no painel de abertura', win3, '[data-testid="intro-range-error"]', 'O fim da abertura deve ser maior que o início (mínimo de 1 segundo).');
+    check('R', 'Intervalo inválido não grava abertura', Object.keys(await getAnimeIntros(win3)).length === 0, await getAnimeIntros(win3));
+    await fill(win3, '[data-testid="intro-start-input"]', '1');
+    await fill(win3, '[data-testid="intro-end-input"]', '12');
+    await clearToasts(win3);
+    await click(win3, '[data-testid="intro-range-save"]');
+    await waitToastNeed('R', 'Salvar abertura do anime exibe toast', win3, 'Abertura de 0:01–0:12 salva para este anime.', 5000);
+    await waitTextNeed('R', 'Resumo de abertura mostra intervalo configurado', win3, '[data-testid="intro-range-summary"]', 'Abertura configurada: 0:01–0:12 (11s). O botão “Pular abertura” aparece só dentro desse intervalo e leva direto ao fim.');
     const introsR1 = await waitUntilNeed('R', 'Abertura personalizada do anime 101 é persistida', async () => {
       const m = await getAnimeIntros(win3);
-      return Number(m['101']) === 12 ? m : null;
+      return m && m['101'] && m['101'].start === 1 && m['101'].end === 12 ? m : null;
     }, 5000, 120);
-    check('R', 'Mapa de aberturas tem somente o anime 101 com 12s', Object.keys(introsR1).length === 1 && Number(introsR1['101']) === 12, introsR1);
+    check('R', 'Mapa de aberturas tem somente o anime 101 com intervalo 1–12', Object.keys(introsR1).length === 1 && introsR1['101'].start === 1 && introsR1['101'].end === 12, introsR1);
     await click(win3, '[data-testid="panel-close"]');
     await waitCountNeed('R', 'Painel fecha após salvar abertura', win3, '[data-testid="panel-close"]', 0, { timeout: 4000 });
+    await seekAndWait(win3, 'R', 'Avança para dentro do intervalo de abertura', 2, 0.4);
     await showControls(win3);
+    await waitCountNeed('R', 'Botão Pular abertura aparece dentro do intervalo configurado', win3, '[data-testid="skip-intro-btn"]', 1, { timeout: 5000 });
+    check('R', 'Pular abertura fica na barra inferior dentro das ações rápidas', (await count(win3, '[data-testid="player-controls"] [data-testid="player-quick-actions"] [data-testid="skip-intro-btn"]')) === 1 && (await count(win3, '[data-testid="player-shell"] > [data-testid="player-quick-actions"]')) === 0);
     const skipLabelR = await text(win3, '[data-testid="skip-intro-btn"]');
-    check('R', 'Botão Pular abertura exibe +0:12 após personalização', !!skipLabelR && skipLabelR.includes('Pular abertura') && skipLabelR.includes('+0:12'), skipLabelR);
+    check('R', 'Botão Pular abertura exibe rótulo e fim 0:12', !!skipLabelR && skipLabelR.includes('Pular abertura') && skipLabelR.includes('até 0:12'), skipLabelR);
+    await seekAndWait(win3, 'R', 'Avança para depois do fim da abertura', 13, 0.4);
+    await showControls(win3);
+    await waitCountNeed('R', 'Botão Pular abertura some depois do intervalo', win3, '[data-testid="skip-intro-btn"]', 0, { timeout: 3000 });
+    await seekAndWait(win3, 'R', 'Volta para dentro do intervalo de abertura', 2, 0.4);
+    await showControls(win3);
+    await waitCountNeed('R', 'Botão Pular abertura reaparece ao voltar ao intervalo', win3, '[data-testid="skip-intro-btn"]', 1, { timeout: 5000 });
+    await clearToasts(win3);
     const rBeforeSkip = await videoState(win3);
-    const rSkipHud = await hudAfter(win3, () => click(win3, '[data-testid="skip-intro-btn"]'), 'Abertura pulada (+0:12)', 2500);
-    check('R', 'Pular abertura personalizada exibe HUD +0:12', !!rSkipHud.ok, rSkipHud);
-    const rAfterSkip = await waitVideo(win3, (s) => s.t >= rBeforeSkip.t + 11.5 && s.t <= rBeforeSkip.t + 12.8 && s.ended === false && s.t < s.dur - 0.2, 3000);
-    need('R', 'Pular abertura avança 12s sem encerrar o episódio', !!rAfterSkip, { before: rBeforeSkip && rBeforeSkip.t, after: rAfterSkip && { t: rAfterSkip.t, dur: rAfterSkip.dur, ended: rAfterSkip.ended } });
+    const rSkipHud = await hudAfter(win3, () => click(win3, '[data-testid="skip-intro-btn"]'), /^Abertura pulada \(\+0:\d\d\)$/, 2500);
+    check('R', 'Pular abertura exibe HUD com tempo pulado', !!rSkipHud.ok && /^Abertura pulada \(\+0:\d\d\)$/.test(rSkipHud.text), rSkipHud);
+    await waitToastNeed('R', 'Pular abertura exibe toast com ação Desfazer', win3, 'Abertura pulada.', 5000);
+    check('R', 'Toast de abertura pulada oferece ação Desfazer', (await text(win3, '.toast-action')) === 'Desfazer', await text(win3, '.toast-action'));
+    const rAfterSkip = await waitVideo(win3, (s) => Math.abs(s.t - 12) <= 0.6 && s.ended === false, 3000);
+    need('R', 'Pular abertura leva ao fim do intervalo sem encerrar o episódio', !!rAfterSkip && rAfterSkip.t < rAfterSkip.dur - 1, { before: rBeforeSkip && rBeforeSkip.t, after: rAfterSkip && { t: rAfterSkip.t, dur: rAfterSkip.dur, ended: rAfterSkip.ended } });
+    const rUndoHud = await hudAfter(win3, () => click(win3, '.toast-action'), 'Abertura restaurada', 2500);
+    check('R', 'Desfazer abertura pulada exibe HUD de restauração', !!rUndoHud.ok, rUndoHud);
+    const rUndone = await waitVideo(win3, (s) => Math.abs(s.t - rBeforeSkip.t) <= 1.0, 4000);
+    need('R', 'Desfazer volta a posição para antes da abertura', !!rUndone, { before: rBeforeSkip && rBeforeSkip.t, after: rUndone && rUndone.t });
     await showControls(win3);
     await click(win3, '[data-testid="settings-btn"]');
-    await waitCountNeed('R', 'Painel reabre para restaurar abertura padrão', win3, '[data-testid="panel-content-settings"]', 1, { timeout: 5000 });
+    await waitCountNeed('R', 'Painel reabre para remover abertura', win3, '[data-testid="panel-content-settings"]', 1, { timeout: 5000 });
     await clearToasts(win3);
-    await click(win3, '[data-testid="intro-override-clear"]');
-    await waitTextNeed('R', 'Restaurar abertura volta ao padrão global de 5s', win3, '[data-testid="intro-override-summary"]', 'Usando o padrão global: 0:05 (5s).');
-    await waitToastNeed('R', 'Restaurar abertura exibe toast', win3, 'Abertura deste anime voltou ao padrão global.', 5000);
-    await waitUntilNeed('R', 'Mapa de aberturas fica vazio após restaurar', async () => {
+    await click(win3, '[data-testid="intro-range-clear"]');
+    await waitToastNeed('R', 'Remover abertura exibe toast', win3, 'Abertura deste anime removida.', 5000);
+    await waitTextNeed('R', 'Resumo volta a indicar nenhuma abertura após remover', win3, '[data-testid="intro-range-summary"]', 'Nenhuma abertura configurada para este anime. Informe início e fim em segundos ou capture a posição atual do vídeo.');
+    await waitUntilNeed('R', 'Mapa de aberturas fica vazio após remover', async () => {
       const m = await getAnimeIntros(win3);
       return Object.keys(m).length === 0 ? m : null;
     }, 5000, 120);
     await click(win3, '[data-testid="panel-close"]');
-    await waitCountNeed('R', 'Painel fecha após restaurar abertura', win3, '[data-testid="panel-close"]', 0, { timeout: 4000 });
+    await waitCountNeed('R', 'Painel fecha após remover abertura', win3, '[data-testid="panel-close"]', 0, { timeout: 4000 });
+    await showControls(win3);
+    await waitCountNeed('R', 'Botão Pular abertura some após remover configuração', win3, '[data-testid="skip-intro-btn"]', 0, { timeout: 3000 });
     await showControls(win3);
     await click(win3, '[data-testid="player-back"]');
     check('R', 'Voltar do player 1012 abre os detalhes do anime 101', await waitHash(win3, '#/anime/101', 8000), hashOf(win3.url()));
@@ -2769,6 +2889,53 @@ async function main() {
     need('S', 'Reduzir animações é desligado novamente', !!sRestore2, JSON.stringify(await getSettings(win3)));
     await waitUntilNeed('S', 'dataset reduceMotion volta para false', async () => (await win3.evaluate(() => document.documentElement.dataset.reduceMotion)) === 'false', 4000, 100);
     await waitUntilNeed('S', 'Variável CSS --accent volta para banana', async () => (await rootVar(win3, '--accent')).toLowerCase() === '#ffd43b', 5000, 120);
+
+    // Backup automático local, criação manual e restauração pela interface
+    await waitCountNeed('S', 'Seção de backup local aparece nas configurações', win3, '[data-testid="settings-backup-section"]', 1, { timeout: 6000 });
+    const backupListS = await waitUntilNeed('S', 'Lista de backups locais exibe o backup automático inicial', async () => {
+      const list = await getBackups(win3);
+      return list.length >= 1 && list[0].auto === true ? list : null;
+    }, 6000, 150, (last) => JSON.stringify((last || []).map((b) => ({ name: b.name, auto: b.auto }))));
+    check('S', 'Backup automático fica na pasta backups da pasta de dados', normPath(path.dirname(backupListS[0].path)) === normPath(path.join(USER_DATA, 'backups')) && /^bananaani-auto-.*\.json$/.test(backupListS[0].name) && fs.existsSync(backupListS[0].path), backupListS[0].path);
+    await waitAttr(win3, '[data-testid="backup-item-0"]', 'data-auto', 'true', { timeout: 6000 });
+    check('S', 'Primeiro item da lista de backups é o automático', ((await text(win3, '[data-testid="backup-item-0"]')) || '').includes('Automático'), await text(win3, '[data-testid="backup-item-0"]'));
+    await clearToasts(win3);
+    await click(win3, '[data-testid="backup-create-btn"]');
+    const createToastS = await waitToastNeed('S', 'Criar backup local exibe toast com nome do arquivo', win3, /^Backup local criado: bananaani-backup-.*\.json\.$/, 8000);
+    const createdNameS = /^Backup local criado: (.+?)\.$/.exec(createToastS || '')?.[1] || '';
+    const createdPathS = path.join(USER_DATA, 'backups', createdNameS);
+    await waitUntilNeed('S', 'Arquivo de backup manual é criado com JSON válido', async () => {
+      try {
+        if (!createdNameS || !fs.existsSync(createdPathS)) return null;
+        const parsed = JSON.parse(fs.readFileSync(createdPathS, 'utf8'));
+        return parsed && parsed.app === 'Banana Ani' && parsed.kind === 'bananaani-backup' ? parsed : null;
+      } catch {
+        return null;
+      }
+    }, 6000, 150);
+    await waitUntilNeed('S', 'Backup manual criado aparece no topo da lista', async () => {
+      const list = await getBackups(win3);
+      return list.length >= 2 && list[0].name === createdNameS && list[0].auto === false ? list : null;
+    }, 6000, 150, (last) => JSON.stringify((last || []).map((b) => ({ name: b.name, auto: b.auto }))));
+    await waitAttr(win3, '[data-testid="backup-item-0"]', 'data-auto', 'false', { timeout: 5000 });
+    check('S', 'Item 0 da lista mostra o nome do backup manual criado', ((await text(win3, '[data-testid="backup-item-0"]')) || '').includes(createdNameS), await text(win3, '[data-testid="backup-item-0"]'));
+    await click(win3, '[data-testid="backup-restore-0"]');
+    await waitCountNeed('S', 'Diálogo de restauração de backup abre', win3, '.modal-card[role="dialog"]', 1, { timeout: 4000 });
+    await waitTextNeed('S', 'Título do diálogo de restauração de backup', win3, '.modal-card[role="dialog"] h3', 'Restaurar este backup?');
+    await clearToasts(win3);
+    await click(win3, '.modal-card .modal-actions .btn-primary');
+    await waitToastNeed('S', 'Restaurar backup local exibe toast de sucesso', win3, 'Backup restaurado. Histórico, favoritos, progresso e configurações foram atualizados.', 8000);
+    await waitCountNeed('S', 'Diálogo de restauração fecha após confirmar', win3, '.modal-card[role="dialog"]', 0, { timeout: 4000 });
+    const restoredLocalS = await waitUntilNeed('S', 'Restaurar backup local preserva histórico, favoritos, mangás e configurações', async () => {
+      const hist = await getHistoryList(win3);
+      const favs = await getFavoritesList(win3);
+      const mangaFavs = await getMangaFavList(win3);
+      const s = await getSettings(win3);
+      const epIds = hist.map((h) => String(h.episodeId));
+      const ok = hist.length === 6 && sameSet(epIds, ['1011', '1012', '1021', '2011', '2012', '3011']) && favs.length === 2 && sameSet(idsOf(favs), ['101', '103']) && mangaFavs.length === 3 && sameSet(idsOf(mangaFavs), ['501', '502', '503']) && s && s.accent === 'banana' && s.reduceMotion === false && s.autoBackup === true;
+      return ok ? { hist: epIds, favs: idsOf(favs), mangaFavs: idsOf(mangaFavs), accent: s.accent } : null;
+    }, 6000, 150, (last) => JSON.stringify(last));
+    check('S', 'Backups continuam disponíveis após restauração', (await getBackups(win3)).some((b) => b.name === createdNameS), await getBackups(win3).then((l) => l.map((b) => b.name)));
 
     // =====================================================================
     // T. Atualizações: novos capítulos, badge separado, home e marcação de vistos
@@ -3009,13 +3176,13 @@ async function main() {
     await waitCountNeed('W', 'Configurações abrem para verificar atualizações', win3, '[data-testid="settings-page"]', 1, { timeout: 8000 });
     await waitUntilNeed('W', 'Botão de verificar atualizações fica habilitado', async () => (await isDisabled(win3, '[data-testid="check-updates-btn"]')) === false, 6000, 120);
 
-    // Checagem automática: recarrega a janela com o manifesto em 1.4.5 e espera o aviso sem clicar em nada.
-    mock.state.updateManifest.version = '1.5.0';
+    // Checagem automática: recarrega a janela com o manifesto em 1.6.0 e espera o aviso sem clicar em nada.
+    mock.state.updateManifest.version = '1.6.0';
     await win3.reload({ waitUntil: 'domcontentloaded' });
     await waitCountNeed('W', 'Configurações reabrem após recarregar para a checagem automática', win3, '[data-testid="settings-page"]', 1, { timeout: 10000 });
     await waitCountNeed('W', 'Checagem automática ao abrir exibe o banner de atualização disponível', win3, '[data-testid="app-update-banner"]', 1, { timeout: 15000 });
     const autoBannerText = await text(win3, '[data-testid="app-update-banner"]');
-    check('W', 'Banner global informa versão 1.5.0 e versão atual 1.4.5', !!autoBannerText && autoBannerText.includes('Atualização disponível') && autoBannerText.includes('1.5.0') && autoBannerText.includes('1.4.5'), autoBannerText);
+    check('W', 'Banner global informa versão 1.6.0 e versão atual 1.5.0', !!autoBannerText && autoBannerText.includes('Atualização disponível') && autoBannerText.includes('1.6.0') && autoBannerText.includes('1.5.0'), autoBannerText);
     check('W', 'Checagem automática não dispara toast', (await count(win3, '.toast-msg')) === 0, await text(win3, '.toast-msg'));
     check('W', 'Status da checagem automática é refletido em Configurações', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
     await waitCountNeed('W', 'Banner oferece abrir o download', win3, '[data-testid="update-banner-download"]', 1, { timeout: 4000 });
@@ -3028,8 +3195,8 @@ async function main() {
     check('W', 'Ver detalhes do banner abre a página de atualizações', await waitHash(win3, '#/atualizacoes', 8000), hashOf(win3.url()));
     await waitCountNeed('W', 'Página de atualizações exibe a seção do aplicativo com versão disponível', win3, '[data-testid="app-update-section"][data-status="available"]', 1, { timeout: 8000 });
     const appSecText = await text(win3, '[data-testid="app-update-section"]');
-    check('W', 'Seção do aplicativo mostra 1.5.0, versão atual 1.4.5 e notas do manifesto', !!appSecText && appSecText.includes('1.5.0') && appSecText.includes('1.4.5') && appSecText.includes('Correções e melhorias de teste.'), appSecText.slice(0, 500));
-    check('W', 'Seção do aplicativo identifica a versão instalada do Banana Ani', (await text(win3, '[data-testid="app-update-current-version"]')) === 'Banana Ani 1.4.5', await text(win3, '[data-testid="app-update-current-version"]'));
+    check('W', 'Seção do aplicativo mostra 1.6.0, versão atual 1.5.0 e notas do manifesto', !!appSecText && appSecText.includes('1.6.0') && appSecText.includes('1.5.0') && appSecText.includes('Correções e melhorias de teste.'), appSecText.slice(0, 500));
+    check('W', 'Seção do aplicativo identifica a versão instalada do Banana Ani', (await text(win3, '[data-testid="app-update-current-version"]')) === 'Banana Ani 1.5.0', await text(win3, '[data-testid="app-update-current-version"]'));
     await waitCountNeed('W', 'Seção do aplicativo oferece abrir a página de download', win3, '[data-testid="app-update-download-btn"]', 1, { timeout: 5000 });
     await clearToasts(win3);
     await click(win3, '[data-testid="app-update-download-btn"]');
@@ -3045,10 +3212,10 @@ async function main() {
     await waitUntilNeed('W', 'Botão de verificar atualizações fica habilitado para a checagem manual', async () => (await isDisabled(win3, '[data-testid="check-updates-btn"]')) === false, 6000, 120);
     await clearToasts(win3);
     await click(win3, '[data-testid="check-updates-btn"]');
-    await waitToastNeed('W', 'Checagem com versão nova exibe toast', win3, 'Nova versão 1.5.0 disponível (atual: 1.4.5).', 8000);
+    await waitToastNeed('W', 'Checagem com versão nova exibe toast', win3, 'Nova versão 1.6.0 disponível (atual: 1.5.0).', 8000);
     check('W', 'Status da checagem com versão nova é available', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
     const updAvailText = await text(win3, '[data-testid="update-status"]');
-    check('W', 'Texto de versão disponível cita 1.5.0 e 1.4.5', !!updAvailText && updAvailText.includes('1.5.0') && updAvailText.includes('1.4.5'), updAvailText);
+    check('W', 'Texto de versão disponível cita 1.6.0 e 1.5.0', !!updAvailText && updAvailText.includes('1.6.0') && updAvailText.includes('1.5.0'), updAvailText);
     const updNotesText = await text(win3, '[data-testid="update-notes"]');
     check('W', 'Notas da versão aparecem em bloco próprio nas Configurações', !!updNotesText && updNotesText.includes('Correções e melhorias de teste.'), updNotesText);
     const updMetaText = await text(win3, '[data-testid="update-release-meta"]');
@@ -3057,7 +3224,7 @@ async function main() {
     await click(win3, '[data-testid="update-download-btn"]');
     await waitUntilNeed('W', 'Botão de download abre a URL do manifesto no navegador externo', async () => (await updateDownloadCount()) >= openedAfterSection + 1, 5000, 120);
 
-    mock.state.updateManifest.version = '1.4.5';
+    mock.state.updateManifest.version = '1.5.0';
     await clearToasts(win3);
     await click(win3, '[data-testid="check-updates-btn"]');
     check('W', 'Checagem sem versão nova fica com status up-to-date', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'up-to-date', { timeout: 8000 }));
@@ -3093,7 +3260,7 @@ async function main() {
     await waitTextNeed('W', 'Origem sem servidor é exibida nas Configurações', win3, '[data-testid="update-server-current"]', /Nenhum servidor configurado/);
 
     // Configuração do servidor de atualizações pela própria interface (sem env).
-    mock.state.updateManifest.version = '1.5.0';
+    mock.state.updateManifest.version = '1.6.0';
     check('W', 'Campo do servidor de atualizações aceita digitação', await fill(win3, '[data-testid="update-server-url"]', 'http://example.test/latest.json'));
     await click(win3, '[data-testid="save-update-server-btn"]');
     await waitTextNeed('W', 'URL HTTP fora de loopback é rejeitada com orientação de HTTPS', win3, '[data-testid="update-server-error"]', /Use HTTPS/);
@@ -3107,7 +3274,7 @@ async function main() {
       return s && s.updateServerUrl === mock.url + '/update/manifest.json' ? s : null;
     }, 6000, 120);
     check('W', 'Servidor configurado é salvo nas Configurações', !!savedServer, savedServer && savedServer.updateServerUrl);
-    check('W', 'Salvar servidor dispara nova checagem e encontra a versão 1.5.0', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
+    check('W', 'Salvar servidor dispara nova checagem e encontra a versão 1.6.0', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
     await waitTextNeed('W', 'Origem do servidor ativo aparece como Configurações do aplicativo', win3, '[data-testid="update-server-current"]', /Configurações do aplicativo/);
     const currentServerText = await text(win3, '[data-testid="update-server-current"]');
     check('W', 'Endereço do servidor salvo é exibido na seção', currentServerText.includes(mock.url + '/update/manifest.json'), currentServerText);
@@ -3121,8 +3288,1095 @@ async function main() {
     check('W', 'Sem servidor salvo e sem ambiente o status volta a not-configured', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'not-configured', { timeout: 8000 }));
     await waitTextNeed('W', 'Campo volta a indicar estado não configurado', win3, '[data-testid="update-server-current"]', /Nenhum servidor configurado/);
     check('W', 'Campo do servidor fica vazio após limpar', (await win3.evaluate(() => document.querySelector('[data-testid="update-server-url"]')?.value ?? null)) === '');
-    mock.state.updateManifest.version = '1.4.5';
+    mock.state.updateManifest.version = '1.5.0';
     await app3.evaluate((_e, v) => { process.env.BANANAANI_UPDATE_URL = v; }, mock.url + '/update/manifest.json');
+
+    // =====================================================================
+    // X. Downloads offline: fila, qualidade, MP4/HLS, erro, retry, remoção,
+    //    reprodução offline, filtros e cancelamento
+    // =====================================================================
+    const dlInitialX = await getDownloadsList(win3);
+    check('X', 'Nenhum download offline antes de baixar', dlInitialX.length === 0, dlInitialX);
+    const histX0 = await getHistoryList(win3);
+    check('X', 'Histórico inicial dos downloads tem 6 episódios', histX0.length === 6, histX0.length);
+
+    await win3.evaluate(() => { location.hash = '#/anime/101'; });
+    await waitTextNeed('X', 'Anime 101 abre para baixar o episódio 1011', win3, '[data-testid="anime-title"]', 'Aventura Estelar', { timeout: 10000 });
+    await waitCountNeed('X', 'Episódios do anime 101 têm botão de download', win3, '[data-testid^="episode-download-"]', 2, { timeout: 10000 });
+    check('X', 'Episódio 1011 ainda não tem download', (await attr(win3, '[data-testid="episode-download-1011"]', 'data-status')) === 'none', await attr(win3, '[data-testid="episode-download-1011"]', 'data-status'));
+
+    await click(win3, '[data-testid="episode-download-1011"]');
+    await waitCountNeed('X', 'Botão de download abre o modal de qualidade', win3, '[data-testid="download-modal"]', 1, { timeout: 5000 });
+    await waitTextNeed('X', 'Modal de download mostra o título', win3, '[data-testid="download-modal"] h3', 'Baixar episódio');
+    await waitCountNeed('X', 'Modal lista a qualidade disponível para 1011', win3, '[data-testid="download-quality-mhd"]', 1, { timeout: 5000 });
+    check('X', 'Qualidade inicial do modal de 1011 respeita a preferência mhd', (await attr(win3, '[data-testid="download-quality-mhd"]', 'aria-checked')) === 'true', await attr(win3, '[data-testid="download-quality-mhd"]', 'aria-checked'));
+    check('X', 'Qualidade mhd aparece como 720p no modal', ((await text(win3, '[data-testid="download-quality-mhd"]')) || '').includes('720p'), await text(win3, '[data-testid="download-quality-mhd"]'));
+    await clearToasts(win3);
+    await click(win3, '[data-testid="download-modal-confirm"]');
+    await waitToastNeed('X', 'Confirmar download de 1011 exibe toast com número do episódio', win3, 'Download do episódio 1 adicionado à fila.', 8000);
+    await waitCountNeed('X', 'Modal de download fecha após confirmar', win3, '[data-testid="download-modal"]', 0, { timeout: 5000 });
+    const dl1011Res = await waitDownloadsNeed('X', 'Download MP4 do episódio 1011 conclui', win3, (list) => list.some((d) => d.episodeId === '1011' && d.status === 'completed'), 20000);
+    const dl1011 = dl1011Res.find((d) => d.episodeId === '1011');
+    check('X', 'Item 1011 é MP4 em 720p do anime 101', dl1011 && dl1011.kind === 'mp4' && dl1011.qualityId === 'mhd' && dl1011.qualityLabel === '720p' && dl1011.animeId === '101' && String(dl1011.episodeNumber) === '1', dl1011);
+    const dir1011 = downloadDir('1011');
+    await waitUntilNeed('X', 'Pasta do download 1011 contém video.mp4 finalizado', async () => {
+      const finalFile = path.join(dir1011, 'video.mp4');
+      const partFile = path.join(dir1011, 'video.mp4.part');
+      return fs.existsSync(finalFile) && fs.statSync(finalFile).size > 800000 && !fs.existsSync(partFile) ? fs.statSync(finalFile).size : null;
+    }, 8000, 120);
+    check('X', 'Download 1011 registra bytes recebidos e totais', Number(dl1011.receivedBytes) > 800000 && Number(dl1011.totalBytes) >= Number(dl1011.receivedBytes), { received: dl1011.receivedBytes, total: dl1011.totalBytes });
+    await waitAttr(win3, '[data-testid="episode-download-1011"]', 'data-status', 'completed', { timeout: 5000 });
+    check('X', 'Episódio 1011 na página do anime exibe selo Offline', (await count(win3, '[data-testid="episode-offline-1011"]')) === 1);
+
+    await win3.evaluate(() => { location.hash = '#/anime/102'; });
+    await waitTextNeed('X', 'Anime 102 abre para baixar HLS', win3, '[data-testid="anime-title"]', 'Batalha HLS', { timeout: 10000 });
+    await waitCountNeed('X', 'Episódio 2011 disponível para download', win3, '[data-testid="episode-download-2011"]', 1, { timeout: 10000 });
+    await click(win3, '[data-testid="episode-download-2011"]');
+    await waitCountNeed('X', 'Modal de download HLS abre com qualidades', win3, '[data-testid="download-quality-fhd"]', 1, { timeout: 5000 });
+    check('X', 'Modal HLS lista fhd (1080p) e mhd (720p)', (await count(win3, '[data-testid="download-quality-mhd"]')) === 1 && ((await text(win3, '[data-testid="download-quality-fhd"]')) || '').includes('1080p') && ((await text(win3, '[data-testid="download-quality-mhd"]')) || '').includes('720p'), { fhd: await text(win3, '[data-testid="download-quality-fhd"]'), mhd: await text(win3, '[data-testid="download-quality-mhd"]') });
+    check('X', 'Qualidade inicial do HLS respeita preferência mhd', (await attr(win3, '[data-testid="download-quality-mhd"]', 'aria-checked')) === 'true', await attr(win3, '[data-testid="download-quality-mhd"]', 'aria-checked'));
+    await click(win3, '[data-testid="download-quality-fhd"]');
+    check('X', 'Selecionar fhd marca a opção como escolhida', (await attr(win3, '[data-testid="download-quality-fhd"]', 'aria-checked')) === 'true');
+    await clearToasts(win3);
+    await click(win3, '[data-testid="download-modal-confirm"]');
+    await waitToastNeed('X', 'Confirmar download de 2011 exibe toast', win3, 'Download do episódio 1 adicionado à fila.', 8000);
+    const dl2011Res = await waitDownloadsNeed('X', 'Download HLS do episódio 2011 conclui', win3, (list) => list.some((d) => d.episodeId === '2011' && d.status === 'completed'), 20000);
+    const dl2011 = dl2011Res.find((d) => d.episodeId === '2011');
+    check('X', 'Item 2011 é HLS em 1080p do anime 102', dl2011 && dl2011.kind === 'hls' && dl2011.qualityId === 'fhd' && dl2011.qualityLabel === '1080p' && dl2011.animeId === '102', dl2011);
+    const dir2011 = downloadDir('2011');
+    const hlsCheckX = await waitUntilNeed('X', 'Pasta HLS contém playlist e quatro segmentos locais', async () => {
+      try {
+        const playlistPath = path.join(dir2011, 'index.m3u8');
+        if (!fs.existsSync(playlistPath)) return null;
+        const playlist = fs.readFileSync(playlistPath, 'utf8');
+        const files = fs.readdirSync(dir2011).sort();
+        const segs = ['seg-1.ts', 'seg-2.ts', 'seg-3.ts', 'seg-4.ts'];
+        const ok = !/https?:\/\//i.test(playlist) && segs.every((s) => files.includes(s) && fs.statSync(path.join(dir2011, s)).size > 0) && segs.every((s) => playlist.includes(s));
+        return ok ? { playlist, files } : null;
+      } catch {
+        return null;
+      }
+    }, 8000, 150);
+    check('X', 'Playlist HLS local não contém URLs HTTP', !/https?:\/\//i.test(hlsCheckX.playlist), hlsCheckX.playlist.slice(0, 160));
+
+    await win3.evaluate(() => { location.hash = '#/anime/103'; });
+    await waitTextNeed('X', 'Anime 103 abre para testar indisponibilidade', win3, '[data-testid="anime-title"]', 'Comédia na Escola', { timeout: 10000 });
+    await waitCountNeed('X', 'Episódios de 103 disponíveis na página', win3, '[data-testid^="episode-download-"]', 2, { timeout: 10000 });
+    await click(win3, '[data-testid="episode-download-3012"]');
+    await waitCountNeed('X', 'Modal abre para episódio indisponível 3012', win3, '[data-testid="download-modal"]', 1, { timeout: 5000 });
+    const modalErr3012 = await waitTextNeed('X', 'Episódio indisponível mostra erro no modal', win3, '[data-testid="download-modal-error"]', /./, { timeout: 6000 });
+    check('X', 'Erro do modal de 3012 explica indisponibilidade', !!modalErr3012 && modalErr3012.toLowerCase().includes('indispon'), modalErr3012);
+    check('X', 'Confirmar fica desabilitado sem qualidade para 3012', (await isDisabled(win3, '[data-testid="download-modal-confirm"]')) === true);
+    await press(win3, 'Escape');
+    await waitCountNeed('X', 'Escape fecha o modal de download', win3, '[data-testid="download-modal"]', 0, { timeout: 4000 });
+
+    mock.failOnce('/media/ep1.mp4', 1);
+    await clearToasts(win3);
+    await click(win3, '[data-testid="episode-download-3011"]');
+    await waitCountNeed('X', 'Modal de download de 3011 abre com qualidade', win3, '[data-testid="download-quality-mhd"]', 1, { timeout: 5000 });
+    await click(win3, '[data-testid="download-modal-confirm"]');
+    await waitToastNeed('X', 'Download de 3011 entra na fila antes de falhar', win3, 'Download do episódio 1 adicionado à fila.', 8000);
+    const dlErrRes = await waitDownloadsNeed('X', 'Falha de mídia marca o download 3011 como erro', win3, (list) => list.some((d) => d.episodeId === '3011' && d.status === 'error'), 15000);
+    const dlErr3011 = dlErrRes.find((d) => d.episodeId === '3011');
+    check('X', 'Download 3011 com erro guarda mensagem', !!dlErr3011 && typeof dlErr3011.error === 'string' && dlErr3011.error.length > 0, dlErr3011 && dlErr3011.error);
+    await waitUntilNeed('X', 'Pasta do download com erro é removida', async () => !fs.existsSync(downloadDir('3011')), 6000, 120);
+    await waitAttr(win3, '[data-testid="episode-download-3011"]', 'data-status', 'error', { timeout: 5000 });
+
+    await goto(win3, 'X', '#/downloads');
+    await waitCountNeed('X', 'Página de downloads abre', win3, '[data-testid="downloads-page"]', 1, { timeout: 8000 });
+    await waitCountNeed('X', 'Lista de downloads tem três itens', win3, '[data-testid^="download-item-"]', 3, { timeout: 8000 });
+    check('X', 'Resumo e link de armazenamento aparecem em Downloads', (await count(win3, '[data-testid="downloads-summary"]')) === 1 && (await count(win3, '[data-testid="downloads-storage-link"]')) === 1 && (await count(win3, '[data-testid="downloads-refresh"]')) === 1);
+    check('X', 'Status de 1011 e 2011 são Disponível offline', (await text(win3, '[data-testid="download-status-1011"]')) === 'Disponível offline' && (await text(win3, '[data-testid="download-status-2011"]')) === 'Disponível offline', { a: await text(win3, '[data-testid="download-status-1011"]'), b: await text(win3, '[data-testid="download-status-2011"]') });
+    check('X', 'Status de 3011 é Falhou', (await text(win3, '[data-testid="download-status-3011"]')) === 'Falhou', await text(win3, '[data-testid="download-status-3011"]'));
+    check('X', 'Cards exibem badges MP4 e HLS', (await text(win3, '[data-testid="download-item-1011"] .badge')) === 'MP4' && (await text(win3, '[data-testid="download-item-2011"] .badge')) === 'HLS' && (await text(win3, '[data-testid="download-item-3011"] .badge')) === 'MP4', { a: await text(win3, '[data-testid="download-item-1011"] .badge'), b: await text(win3, '[data-testid="download-item-2011"] .badge') });
+    await waitUntilNeed('X', 'Espaço livre em disco é exibido em Downloads', async () => {
+      const t = await text(win3, '[data-testid="downloads-free-space"]');
+      return t && t !== '—' ? t : null;
+    }, 5000, 150);
+    await waitUntilNeed('X', 'Filtros exibem contagens 3, 0, 2 e 1', async () => {
+      const counts = await texts(win3, '.downloads-filter span');
+      return JSON.stringify(counts) === JSON.stringify(['3', '0', '2', '1']) ? counts : null;
+    }, 5000, 120, (last) => JSON.stringify(last));
+
+    await click(win3, '[data-testid="downloads-filter-error"]');
+    await waitCountNeed('X', 'Filtro Com erro mostra apenas o download 3011', win3, '[data-testid^="download-item-"]', 1, { timeout: 4000 });
+    check('X', 'Item visível no filtro de erro é 3011', (await count(win3, '[data-testid="download-item-3011"]')) === 1 && (await count(win3, '[data-testid="download-item-1011"]')) === 0);
+    await click(win3, '[data-testid="downloads-filter-active"]');
+    await waitCountNeed('X', 'Filtro Em andamento sem itens mostra estado vazio do filtro', win3, '[data-testid="downloads-empty-filter"]', 1, { timeout: 4000 });
+    check('X', 'Lista some no filtro Em andamento vazio', (await count(win3, '[data-testid="downloads-list"]')) === 0);
+    await click(win3, '[data-testid="downloads-filter-completed"]');
+    await waitCountNeed('X', 'Filtro Concluídos mostra dois downloads', win3, '[data-testid^="download-item-"]', 2, { timeout: 4000 });
+    check('X', 'Concluídos são 1011 e 2011', (await count(win3, '[data-testid="download-item-1011"]')) === 1 && (await count(win3, '[data-testid="download-item-2011"]')) === 1 && (await count(win3, '[data-testid="download-item-3011"]')) === 0);
+    await click(win3, '[data-testid="downloads-filter-all"]');
+    await waitCountNeed('X', 'Filtro Todos restaura os três downloads', win3, '[data-testid^="download-item-"]', 3, { timeout: 4000 });
+
+    await clearToasts(win3);
+    await click(win3, '[data-testid="download-retry-3011"]');
+    await waitToastNeed('X', 'Tentar novamente reenvia o download para a fila', win3, 'Download reenviado para a fila.', 5000);
+    await waitDownloadsNeed('X', 'Retry do download 3011 conclui com sucesso', win3, (list) => list.some((d) => d.episodeId === '3011' && d.status === 'completed'), 20000);
+    await waitAttr(win3, '[data-testid="download-item-3011"]', 'data-status', 'completed', { timeout: 6000 });
+    await waitTextNeed('X', 'Status do 3011 muda para Disponível offline', win3, '[data-testid="download-status-3011"]', 'Disponível offline');
+    check('X', 'Botão de tentar novamente some após sucesso', (await count(win3, '[data-testid="download-retry-3011"]')) === 0);
+    await waitUntilNeed('X', 'Retry recria video.mp4 do episódio 3011', async () => {
+      const f = path.join(downloadDir('3011'), 'video.mp4');
+      return fs.existsSync(f) && fs.statSync(f).size > 800000;
+    }, 8000, 120);
+
+    await clearToasts(win3);
+    await click(win3, '[data-testid="download-remove-3011"]');
+    await waitToastNeed('X', 'Remover download exibe toast de arquivo removido', win3, 'Arquivo removido do armazenamento offline.', 5000);
+    await waitCountNeed('X', 'Lista de downloads volta a dois itens após remover 3011', win3, '[data-testid^="download-item-"]', 2, { timeout: 5000 });
+    check('X', 'Item 3011 some da lista de downloads', (await count(win3, '[data-testid="download-item-3011"]')) === 0);
+    await waitUntilNeed('X', 'Pasta do download removido 3011 é apagada', async () => !fs.existsSync(downloadDir('3011')), 6000, 120);
+    await waitUntilNeed('X', 'Contagens dos filtros atualizam para 2, 0, 2 e 0', async () => {
+      const counts = await texts(win3, '.downloads-filter span');
+      return JSON.stringify(counts) === JSON.stringify(['2', '0', '2', '0']) ? counts : null;
+    }, 5000, 120, (last) => JSON.stringify(last));
+
+    // Reprodução offline MP4
+    const h1011X = (await getHistoryList(win3)).find((h) => String(h.episodeId) === '1011');
+    check('X', 'Histórico de 1011 tem posição e duração para retomada', !!h1011X && Number(h1011X.duration) > 0 && Number(h1011X.position) > 2 && Number(h1011X.position) < Number(h1011X.duration) * 0.95, h1011X);
+    await click(win3, '[data-testid="download-watch-1011"]');
+    await requirePlaying(win3, 'X', 'Assistir offline abre o MP4 local de 1011 retomando a posição', {
+      w: 640, h: 360, minTime: 0.2, titleRe: /^Ep\. 1 • /, urlRe: /#\/assistir\/1011\?anime=101/, srcRe: /^banana-media:\/\/offline\/1011/, resumeFrom: h1011X.position,
+    });
+    await waitCountNeed('X', 'Player offline exibe selo Offline', win3, '[data-testid="player-offline-badge"]', 1, { timeout: 4000 });
+    check('X', 'Selo Offline contém o texto Offline', ((await text(win3, '[data-testid="player-offline-badge"]')) || '').includes('Offline'), await text(win3, '[data-testid="player-offline-badge"]'));
+    const streamOff1011 = await win3.evaluate(() => window.bananaAni.getStream({ animeId: '101', episodeId: '1011' }));
+    check('X', 'getStream offline de 1011 retorna offline, uma qualidade mhd e sem legendas', !!streamOff1011 && streamOff1011.offline === true && streamOff1011.qualities.length === 1 && streamOff1011.qualities[0].id === 'mhd' && streamOff1011.subtitles.length === 0, streamOff1011 && { offline: streamOff1011.offline, q: streamOff1011.qualities, subs: streamOff1011.subtitles.length });
+    need('X', 'Pausa no player offline MP4', await pauseByButton(win3));
+    await showControls(win3);
+    await click(win3, '[data-testid="player-back"]');
+    check('X', 'Voltar do player offline MP4 abre o anime 101', await waitHash(win3, '#/anime/101', 8000), hashOf(win3.url()));
+
+    // Reprodução offline HLS
+    await goto(win3, 'X', '#/downloads');
+    await waitCountNeed('X', 'Downloads reabre para assistir HLS offline', win3, '[data-testid="downloads-page"]', 1, { timeout: 8000 });
+    const hlsReqBeforeX = mock.state.mediaRequests.filter((p) => p.startsWith('/media/hls')).length;
+    const h2011X = (await getHistoryList(win3)).find((h) => String(h.episodeId) === '2011');
+    check('X', 'Histórico de 2011 tem posição e duração para retomada', !!h2011X && Number(h2011X.duration) > 0 && Number(h2011X.position) > 2 && Number(h2011X.position) < Number(h2011X.duration) * 0.95, h2011X);
+    await click(win3, '[data-testid="download-watch-2011"]');
+    await requirePlaying(win3, 'X', 'Assistir offline abre o HLS local de 2011 em 1080p retomando a posição', {
+      w: 960, h: 540, minTime: 0.2, titleRe: /^Ep\. 1 • /, urlRe: /#\/assistir\/2011\?anime=102/, srcRe: /^blob:/, resumeFrom: h2011X.position, timeout: 20000,
+    });
+    await waitCountNeed('X', 'Player offline HLS exibe selo Offline', win3, '[data-testid="player-offline-badge"]', 1, { timeout: 4000 });
+    await sleep(600);
+    const hlsReqAfterX = mock.state.mediaRequests.filter((p) => p.startsWith('/media/hls')).length;
+    check('X', 'Reprodução HLS offline não requisita mídia HLS ao servidor', hlsReqAfterX === hlsReqBeforeX, { before: hlsReqBeforeX, after: hlsReqAfterX });
+    const streamOff2011 = await win3.evaluate(() => window.bananaAni.getStream({ animeId: '102', episodeId: '2011' }));
+    check('X', 'getStream offline de 2011 retorna offline, fhd e sem legendas', !!streamOff2011 && streamOff2011.offline === true && streamOff2011.qualities.length === 1 && streamOff2011.qualities[0].id === 'fhd' && streamOff2011.subtitles.length === 0, streamOff2011 && { offline: streamOff2011.offline, q: streamOff2011.qualities, subs: streamOff2011.subtitles.length });
+    need('X', 'Pausa no player offline HLS', await pauseByButton(win3));
+    await showControls(win3);
+    await click(win3, '[data-testid="player-back"]');
+    check('X', 'Voltar do player offline HLS abre o anime 102', await waitHash(win3, '#/anime/102', 8000), hashOf(win3.url()));
+
+    // Cancelamento de download em andamento
+    await win3.evaluate(() => { location.hash = '#/anime/101'; });
+    await waitTextNeed('X', 'Anime 101 reabre para cancelar download', win3, '[data-testid="anime-title"]', 'Aventura Estelar', { timeout: 10000 });
+    await waitCountNeed('X', 'Abas de temporada disponíveis no anime 101', win3, '[data-testid="season-tab-1"]', 1, { timeout: 8000 });
+    await click(win3, '[data-testid="season-tab-1"]');
+    await waitCountNeed('X', 'Temporada 2 mostra o episódio 1021', win3, '[data-testid="episode-download-1021"]', 1, { timeout: 8000 });
+    await clearToasts(win3);
+    mock.delay('/media/ep1.mp4', 4000, 1);
+    const mp4ReqBeforeCancel = mock.state.mediaRequests.filter((p) => p === '/media/ep1.mp4').length;
+    await click(win3, '[data-testid="episode-download-1021"]');
+    await waitCountNeed('X', 'Modal de download de 1021 abre', win3, '[data-testid="download-quality-mhd"]', 1, { timeout: 5000 });
+    await click(win3, '[data-testid="download-modal-confirm"]');
+    await waitToastNeed('X', 'Download de 1021 entra na fila', win3, 'Download do episódio 3 adicionado à fila.', 8000);
+    await waitUntilNeed('X', 'Download de 1021 inicia requisição de mídia atrasada', async () => mock.state.mediaRequests.filter((p) => p === '/media/ep1.mp4').length > mp4ReqBeforeCancel, 6000, 100);
+    await goto(win3, 'X', '#/downloads');
+    await waitCountNeed('X', 'Download 1021 aparece na lista em andamento', win3, '[data-testid="download-item-1021"]', 1, { timeout: 6000 });
+    const st1021 = await attr(win3, '[data-testid="download-item-1021"]', 'data-status');
+    check('X', 'Download 1021 está em estado ativo antes de cancelar', ['queued', 'downloading', 'processing'].includes(st1021 || ''), st1021);
+    await clearToasts(win3);
+    await click(win3, '[data-testid="download-cancel-1021"]');
+    await waitToastNeed('X', 'Cancelar download exibe toast', win3, 'Download cancelado.', 5000);
+    await waitCountNeed('X', 'Item 1021 some da lista após cancelar', win3, '[data-testid="download-item-1021"]', 0, { timeout: 5000 });
+    await waitUntilNeed('X', 'Pasta do download cancelado 1021 é apagada', async () => !fs.existsSync(downloadDir('1021')), 6000, 120);
+    const dlAfterCancelX = await getDownloadsList(win3);
+    check('X', 'Downloads restantes após cancelar são 1011 e 2011', dlAfterCancelX.length === 2 && sameSet(dlAfterCancelX.map((d) => d.episodeId), ['1011', '2011']), dlAfterCancelX.map((d) => d.episodeId));
+
+    // =====================================================================
+    // Y. Ferramentas de episódios: busca, filtro de não assistidos, próximo
+    //    não assistido e marcar/desmarcar temporada inteira
+    // =====================================================================
+    await win3.evaluate(() => { location.hash = '#/anime/101'; });
+    await waitTextNeed('Y', 'Anime 101 abre na primeira temporada', win3, '[data-testid="anime-title"]', 'Aventura Estelar', { timeout: 10000 });
+    await waitCountNeed('Y', 'Barra de ferramentas de episódios aparece', win3, '[data-testid="episodes-toolbar"]', 1, { timeout: 10000 });
+    await waitCountNeed('Y', 'Temporada 1 lista dois episódios', win3, '.episode-card-wrap', 2, { timeout: 8000 });
+    check('Y', '1012 em andamento aparece como parcial, não assistido', (await attr(win3, '[data-testid="episode-watch-toggle-1012"]', 'aria-pressed')) === 'false' && ((await attr(win3, '[data-testid="episode-item-1012"]', 'class')) || '').includes('is-partial'), { pressed: await attr(win3, '[data-testid="episode-watch-toggle-1012"]', 'aria-pressed'), cls: await attr(win3, '[data-testid="episode-item-1012"]', 'class') });
+    check('Y', '1011 em andamento não está marcado como assistido', (await attr(win3, '[data-testid="episode-watch-toggle-1011"]', 'aria-pressed')) === 'false' && !((await attr(win3, '[data-testid="episode-item-1011"]', 'class')) || '').includes('is-watched'), await attr(win3, '[data-testid="episode-watch-toggle-1011"]', 'aria-pressed'));
+    await clearToasts(win3);
+    await click(win3, '[data-testid="episode-watch-toggle-1012"]');
+    await waitToastNeed('Y', 'Marcar 1012 como assistido na página do anime exibe toast', win3, 'Episódio marcado como assistido.', 5000);
+    await waitUntilNeed('Y', '1012 passa a aparecer como assistido na página', async () => (await attr(win3, '[data-testid="episode-watch-toggle-1012"]', 'aria-pressed')) === 'true' && ((await attr(win3, '[data-testid="episode-item-1012"]', 'class')) || '').includes('is-watched'), 5000, 120);
+    await waitHistoryNeed(win3, 'Y', '1012 fica concluído no histórico ao marcar', '1012', (h) => h.completed === true && Number(h.percentage) >= 0.95);
+
+    await fill(win3, '[data-testid="episode-search"]', '2');
+    await waitCountNeed('Y', 'Busca por número 2 filtra apenas o episódio 1012', win3, '.episode-card-wrap', 1, { timeout: 4000 });
+    check('Y', 'Busca numérica deixa visível o episódio 1012', (await count(win3, '[data-testid="episode-item-1012"]')) === 1 && (await count(win3, '[data-testid="episode-item-1011"]')) === 0);
+    await fill(win3, '[data-testid="episode-search"]', 'Portal');
+    await waitCountNeed('Y', 'Busca por título "Portal" filtra apenas 1012', win3, '.episode-card-wrap', 1, { timeout: 4000 });
+    check('Y', 'Busca por título mantém o episódio 1012', (await count(win3, '[data-testid="episode-item-1012"]')) === 1);
+    await fill(win3, '[data-testid="episode-search"]', 'zzz');
+    await waitCountNeed('Y', 'Busca sem resultado mostra estado vazio dos episódios', win3, '[data-testid="episodes-filter-empty"]', 1, { timeout: 4000 });
+    check('Y', 'Lista de episódios some durante filtro vazio', (await count(win3, '[data-testid="episodes-list"]')) === 0);
+    await click(win3, '[data-testid="episodes-filter-clear"]');
+    await waitCountNeed('Y', 'Limpar filtros restaura os dois episódios', win3, '.episode-card-wrap', 2, { timeout: 4000 });
+    check('Y', 'Limpar filtros zera o campo de busca', (await elValue(win3, '[data-testid="episode-search"]')) === '', await elValue(win3, '[data-testid="episode-search"]'));
+
+    await click(win3, '[data-testid="episode-filter-unwatched"]');
+    check('Y', 'Filtro Não assistidos fica pressionado', (await attr(win3, '[data-testid="episode-filter-unwatched"]', 'aria-pressed')) === 'true');
+    await waitCountNeed('Y', 'Filtro Não assistidos mostra apenas 1011', win3, '.episode-card-wrap', 1, { timeout: 4000 });
+    check('Y', 'Episódio visível no filtro é 1011', (await count(win3, '[data-testid="episode-item-1011"]')) === 1 && (await count(win3, '[data-testid="episode-item-1012"]')) === 0);
+    await fill(win3, '[data-testid="episode-search"]', '2');
+    await waitCountNeed('Y', 'Combinar filtro de não assistidos com busca sem resultado mostra vazio', win3, '[data-testid="episodes-filter-empty"]', 1, { timeout: 4000 });
+    await click(win3, '[data-testid="episodes-filter-clear"]');
+    await waitCountNeed('Y', 'Limpar filtros restaura os dois episódios e desliga o filtro', win3, '.episode-card-wrap', 2, { timeout: 4000 });
+    check('Y', 'Filtro de não assistidos é desligado ao limpar', (await attr(win3, '[data-testid="episode-filter-unwatched"]', 'aria-pressed')) === 'false' && (await elValue(win3, '[data-testid="episode-search"]')) === '');
+
+    await click(win3, '[data-testid="episode-next-unwatched"]');
+    await waitUntilNeed('Y', 'Próximo não assistido realça o episódio 1011', async () => ((await attr(win3, '.episode-card-wrap[data-episode-wrap="1011"]', 'class')) || '').includes('is-highlight'), 3000, 100, async () => await attr(win3, '.episode-card-wrap[data-episode-wrap="1011"]', 'class'));
+    check('Y', 'Realce do próximo não assistido aparece no episódio 1011', ((await attr(win3, '.episode-card-wrap[data-episode-wrap="1011"]', 'class')) || '').includes('is-highlight'), await attr(win3, '.episode-card-wrap[data-episode-wrap="1011"]', 'class'));
+    await waitUntilNeed('Y', 'Realce do episódio some após o tempo programado', async () => !(((await attr(win3, '.episode-card-wrap[data-episode-wrap="1011"]', 'class')) || '').includes('is-highlight')), 5000, 150);
+
+    await win3.evaluate(() => { location.hash = '#/anime/104'; });
+    await waitTextNeed('Y', 'Anime 104 abre para marcar temporada', win3, '[data-testid="anime-title"]', 'Drama Perdido', { timeout: 10000 });
+    await waitCountNeed('Y', 'Episódio 4011 disponível', win3, '[data-testid="episode-item-4011"]', 1, { timeout: 10000 });
+    await waitTextNeed('Y', 'Botão de temporada inicia como Marcar temporada inteira', win3, '[data-testid="season-mark-watched"]', 'Marcar temporada inteira');
+    await clearToasts(win3);
+    await click(win3, '[data-testid="season-mark-watched"]');
+    await waitToastNeed('Y', 'Marcar temporada de 1 episódio exibe toast no singular', win3, 'Temporada inteira marcada como assistida (1 episódio).', 5000);
+    await waitUntilNeed('Y', 'Episódio 4011 fica marcado como assistido', async () => ((await attr(win3, '[data-testid="episode-item-4011"]', 'class')) || '').includes('is-watched') && (await attr(win3, '[data-testid="episode-watch-toggle-4011"]', 'aria-pressed')) === 'true', 5000, 120);
+    await waitTextNeed('Y', 'Progresso do anime 104 vai a 1 de 1 assistidos', win3, '[data-testid="anime-progress-meta"]', /1 de 1 assistidos/);
+    check('Y', 'Próximo não assistido fica desabilitado com temporada completa', (await isDisabled(win3, '[data-testid="episode-next-unwatched"]')) === true);
+    await waitTextNeed('Y', 'Botão de temporada alterna para Desmarcar temporada', win3, '[data-testid="season-mark-watched"]', 'Desmarcar temporada');
+    await waitHistoryNeed(win3, 'Y', 'Histórico registra 4011 concluído', '4011', (h) => h.completed === true && h.percentage >= 0.95);
+    const histY1 = await getHistoryList(win3);
+    check('Y', 'Histórico passa a ter 7 episódios com 4011', histY1.length === 7 && histY1.some((h) => String(h.episodeId) === '4011'), histY1.map((h) => h.episodeId));
+    await clearToasts(win3);
+    await click(win3, '[data-testid="season-mark-watched"]');
+    await waitToastNeed('Y', 'Desmarcar temporada exibe toast', win3, 'Temporada inteira desmarcada.', 5000);
+    await waitTextNeed('Y', 'Progresso do anime 104 volta a 0 de 1 assistidos', win3, '[data-testid="anime-progress-meta"]', /0 de 1 assistidos/);
+    await waitUntilNeed('Y', 'Episódio 4011 deixa de aparecer como assistido', async () => !((await attr(win3, '[data-testid="episode-item-4011"]', 'class')) || '').includes('is-watched') && (await attr(win3, '[data-testid="episode-watch-toggle-4011"]', 'aria-pressed')) === 'false', 5000, 120);
+    await waitTextNeed('Y', 'Botão de temporada volta para Marcar temporada inteira', win3, '[data-testid="season-mark-watched"]', 'Marcar temporada inteira');
+    await waitUntilNeed('Y', 'Histórico volta a 6 episódios sem 4011', async () => {
+      const list = await getHistoryList(win3);
+      return list.length === 6 && !list.some((h) => String(h.episodeId) === '4011') ? list : null;
+    }, 6000, 150, (last) => (last || []).map((h) => h.episodeId));
+
+    // =====================================================================
+    // Z. Estatísticas do perfil: cards, tempos por período, top animes e mangás
+    // =====================================================================
+    await win3.reload({ waitUntil: 'domcontentloaded' });
+    await waitUntilNeed('Z', 'Aplicativo recarrega com o contexto sincronizado', async () => (await count(win3, 'a.nav-item')) >= 5 && (await text(win3, '[data-testid="anime-title"]')) === 'Drama Perdido', 15000, 200);
+    await goto(win3, 'Z', '#/perfil');
+    await waitCountNeed('Z', 'Página de perfil abre', win3, '[data-testid="profile-page"]', 1, { timeout: 10000 });
+    const zHistory = await getHistoryList(win3);
+    const zFavorites = await getFavoritesList(win3);
+    const zMangaHistory = await getMangaHistoryList(win3);
+    const zMangaProgress = await getMangaProgressList(win3);
+    const zStats = computeProfileStats(zHistory, zFavorites, zMangaHistory, zMangaProgress);
+    const zN = zStats.mangaList.length;
+    const zExpected = {
+      page: 1,
+      insights: 1,
+      periods: 1,
+      statHistory: String(zHistory.length),
+      statProgress: String(zStats.inProgress),
+      statCompleted: String(zStats.completed),
+      statFavorites: String(zFavorites.length),
+      weekValue: watchTimeLabel(zStats.weekSeconds),
+      monthValue: watchTimeLabel(zStats.monthSeconds),
+      week: watchTimeLabel(zStats.weekSeconds),
+      month: watchTimeLabel(zStats.monthSeconds),
+      episodesCompleted: String(zStats.completed),
+      topRows: zStats.topAnimes.map((a, i) => ({ testid: `stats-top-anime-${i}`, title: a.title, time: watchTimeLabel(a.seconds) })),
+      topEmpty: 0,
+      pill: `${zN} ${zN === 1 ? 'mangá' : 'mangás'}`,
+      pillClass: 'pill pill-default',
+      mangaCompleted: String(zStats.mangaCompletedChapters),
+      mangaReading: String(zStats.mangaInProgress),
+      mangaRows: zStats.mangaList.slice(0, 6).map((p) => `stats-manga-${p.mangaId}`),
+      mangaEmpty: 0,
+    };
+    const zReadDom = () => win3.evaluate(() => {
+      const norm = (el) => String(el && el.textContent ? el.textContent : '').replace(/\s+/g, ' ').trim();
+      const val = (sel) => norm(document.querySelector(sel));
+      const cnt = (sel) => document.querySelectorAll(sel).length;
+      const topRows = Array.from(document.querySelectorAll('[data-testid^="stats-top-anime-"]')).map((el) => ({
+        testid: el.getAttribute('data-testid'),
+        title: norm(el.querySelector('.top-anime-title')),
+        time: norm(el.querySelector('.top-anime-time')),
+      }));
+      const mangaCard = document.querySelector('[data-testid="stats-manga"]')?.closest('.panel-card') || null;
+      const pillEl = mangaCard ? mangaCard.querySelector('.panel-card-head .pill') : null;
+      const mangaRows = Array.from(document.querySelectorAll('[data-testid="stats-manga-list"] .manga-progress-row')).map((el) => el.getAttribute('data-testid'));
+      return {
+        page: cnt('[data-testid="profile-page"]'),
+        insights: cnt('[data-testid="profile-insights"]'),
+        periods: cnt('[data-testid="stats-periods"]'),
+        statHistory: val('[data-testid="stat-episódios-no-histórico"]'),
+        statProgress: val('[data-testid="stat-em-andamento"]'),
+        statCompleted: val('[data-testid="stat-concluídos"]'),
+        statFavorites: val('[data-testid="stat-favoritos"]'),
+        weekValue: val('[data-testid="stat-week-value"]'),
+        monthValue: val('[data-testid="stat-month-value"]'),
+        week: val('[data-testid="stats-week"]'),
+        month: val('[data-testid="stats-month"]'),
+        episodesCompleted: val('[data-testid="stats-episodes-completed"]'),
+        topRows,
+        topEmpty: cnt('[data-testid="stats-top-animes-empty"]'),
+        pill: norm(pillEl),
+        pillClass: pillEl ? String(pillEl.getAttribute('class') || '') : '',
+        mangaCompleted: val('[data-testid="stats-manga-completed"]'),
+        mangaReading: val('[data-testid="stats-manga-reading"]'),
+        mangaRows,
+        mangaEmpty: cnt('[data-testid="stats-manga-empty"]'),
+      };
+    });
+    let zLast = null;
+    await waitUntilNeed('Z', 'Estatísticas do perfil batem com o histórico, favoritos e progresso', async () => {
+      zLast = await zReadDom();
+      return stableStringify(zLast) === stableStringify(zExpected) ? zLast : null;
+    }, 10000, 150, () => ({ esperado: zExpected, atual: zLast }));
+    check('Z', 'Histórico tem 6 episódios com 5 em andamento e 1 concluído', zHistory.length === 6 && zStats.inProgress === 5 && zStats.completed === 1, { total: zHistory.length, inProgress: zStats.inProgress, completed: zStats.completed });
+    check('Z', 'Favoritos de anime somam 2 títulos', zFavorites.length === 2, idsOf(zFavorites));
+    check('Z', 'Top animes lista Aventura Estelar, Batalha HLS e Comédia na Escola', JSON.stringify(zStats.topAnimes.map((a) => a.title)) === JSON.stringify(['Aventura Estelar', 'Batalha HLS', 'Comédia na Escola']), zStats.topAnimes);
+    check('Z', 'Histórico de mangás tem 4 capítulos e 2 concluídos', zMangaHistory.length === 4 && sameSet(mangaHistoryKeys(zMangaHistory), ['501-50102', '502-50201', '502-50202', '502-50203']) && zStats.mangaCompletedChapters === 2, mangaHistoryKeys(zMangaHistory));
+    check('Z', 'Progresso de mangás tem 2 mangás e 1 em leitura', zMangaProgress.length === 2 && zStats.mangaInProgress === 1 && zN === 2, { total: zMangaProgress.length, inProgress: zStats.mangaInProgress });
+
+    // =====================================================================
+    // AA. Mini player: janela compacta sempre no topo, retomada de tempo e fechamento
+    // =====================================================================
+    await win3.evaluate(() => { location.hash = '#/assistir/1012?anime=101'; });
+    await requirePlaying(win3, 'AA', 'Episódio 1012 abre no player principal', {
+      w: 640, h: 360, minTime: 0.2, titleRe: /^Ep\. 2 • /, urlRe: /#\/assistir\/1012\?anime=101/, srcRe: /\/media\/ep1\.mp4/,
+    });
+    await pauseByButton(win3);
+    await showControls(win3);
+    await seekAndWait(win3, 'AA', 'Avança o episódio 1012 até 4s', 4, 0.5);
+    await showControls(win3);
+    await click(win3, '[data-testid="player-back"]');
+    check('AA', 'Voltar do player 1012 abre a página do anime 101', await waitHash(win3, '#/anime/101', 8000), hashOf(win3.url()));
+    const aaSaved = await waitHistoryNeed(win3, 'AA', 'Progresso do episódio 1012 é salvo ao voltar', '1012', (h) => h.position >= 3.5 && h.position < 7 && h.duration > 14);
+    await win3.evaluate(() => { location.hash = '#/assistir/1012?anime=101'; });
+    await requirePlaying(win3, 'AA', 'Episódio 1012 retoma do progresso salvo', {
+      w: 640, h: 360, minTime: 0.2, titleRe: /^Ep\. 2 • /, urlRe: /#\/assistir\/1012\?anime=101/, srcRe: /\/media\/ep1\.mp4/, resumeFrom: Number(aaSaved.position),
+    });
+    await pauseByButton(win3);
+    const aaPreState = await videoState(win3);
+    const aaPreT = aaPreState ? aaPreState.t : 0;
+    need('AA', 'Player principal retoma o episódio 1012 antes de abrir o mini player', aaPreT >= 3.2 && aaPreT < 12, aaPreT);
+    await showControls(win3);
+    const aaMiniPromise = app3.waitForEvent('window', { timeout: 12000 }).catch(() => null);
+    await click(win3, '[data-testid="player-mini-btn"]');
+    const aaMini = await aaMiniPromise;
+    need('AA', 'Mini player abre em uma nova janela', !!aaMini, 'nenhuma janela nova');
+    attachPage(aaMini);
+    await waitUntilNeed('AA', 'Mini player abre na rota do episódio com mini=1 e tempo inicial', async () => {
+      const u = aaMini.url();
+      if (hashPath(u) !== '#/assistir/1012') return null;
+      const q = hashQuery(u);
+      if (Object.keys(q).length !== 3) return null;
+      if (q.anime !== '101' || q.mini !== '1' || q.t === undefined || q.t === '') return null;
+      if (Math.abs(Number(q.t) - aaPreT) > 1.2) return null;
+      return { url: hashOf(u), q };
+    }, 12000, 120, () => ({ url: (() => { try { return aaMini.url(); } catch { return ''; } })(), t: aaPreT }));
+    const aaQ = hashQuery(aaMini.url());
+    await waitHash(win3, '#/anime/101', 6000);
+    await waitUntilNeed('AA', 'Mini player esvazia o player da janela principal', async () => (await count(win3, '[data-testid="player-page"]')) === 0 && hashOf(win3.url()) === '#/anime/101', 6000, 120);
+    await waitUntilNeed('AA', 'Mini player e janela principal convivem com o mini sempre no topo', async () => {
+      const wins = await app3.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).map((w) => ({ bounds: w.getBounds(), onTop: w.isAlwaysOnTop(), visible: w.isVisible() })));
+      if (wins.length !== 2) return null;
+      const miniWin = wins.find((w) => w.bounds.width < 600);
+      const mainWin = wins.find((w) => w.bounds.width >= 600);
+      if (!miniWin || !mainWin) return null;
+      if (Math.abs(miniWin.bounds.width - 440) > 4 || Math.abs(miniWin.bounds.height - 280) > 4) return null;
+      if (!miniWin.onTop || !miniWin.visible || !mainWin.visible) return null;
+      return { wins, miniWin, mainWin };
+    }, 8000, 150, async () => JSON.stringify(await app3.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).map((w) => ({ bounds: w.getBounds(), onTop: w.isAlwaysOnTop(), visible: w.isVisible() })))));
+    await waitUntilNeed('AA', 'Mini player aplica modo compacto sem botão de mini e sem toasts', async () => {
+      const info = await aaMini.evaluate(() => {
+        const page = document.querySelector('[data-testid="player-page"]');
+        return {
+          pages: document.querySelectorAll('[data-testid="player-page"]').length,
+          mini: page ? page.getAttribute('data-mini') : '',
+          cls: page ? String(page.className || '') : '',
+          rootMini: String(document.documentElement.dataset.miniPlayer || ''),
+          miniBtn: document.querySelectorAll('[data-testid="player-mini-btn"]').length,
+          toasts: document.querySelectorAll('.toast-msg').length,
+        };
+      }).catch(() => null);
+      if (!info) return null;
+      return info.pages === 1 && info.mini === 'true' && info.cls.includes('is-mini') && info.rootMini === 'true' && info.miniBtn === 0 && info.toasts === 0 ? info : null;
+    }, 12000, 150, () => 'DOM do mini player não confirmou o modo compacto');
+    await requirePlaying(aaMini, 'AA', 'Mini player reproduz o episódio 1012 retomando do tempo informado', {
+      w: 640, h: 360, minTime: 0.2, titleRe: /^Ep\. 2 • /, urlRe: /#\/assistir\/1012\?anime=101/, srcRe: /\/media\/ep1\.mp4/, resumeFrom: Number(aaQ.t), timeout: 20000,
+    });
+    await aaMini.evaluate(() => { document.querySelector('[data-testid="player-back"]')?.click(); }).catch(() => undefined);
+    await waitUntilNeed('AA', 'Fechar no mini player encerra a janela compacta', async () => aaMini.isClosed(), 6000, 100);
+    await waitUntilNeed('AA', 'Janela principal permanece visível após fechar o mini player', async () => {
+      const wins = await app3.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).map((w) => ({ bounds: w.getBounds(), visible: w.isVisible() })));
+      return wins.length === 1 && wins[0].bounds.width >= 600 && wins[0].visible ? wins : null;
+    }, 8000, 150, async () => JSON.stringify(await app3.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).map((w) => ({ bounds: w.getBounds(), visible: w.isVisible() })))));
+    await waitUntilNeed('AA', 'Janela principal segue na página do anime 101 após fechar o mini player', async () => (await count(win3, '[data-testid="player-page"]')) === 0 && (await text(win3, '[data-testid="anime-title"]')) === 'Aventura Estelar' && hashOf(win3.url()) === '#/anime/101', 6000, 150);
+
+    // =====================================================================
+    // AB. Atalhos globais (Ctrl+K e /), navegação do mouse e última tela
+    // =====================================================================
+    await waitUntilNeed('AB', 'Página do anime 101 pronta para testar atalhos', async () => (await text(win3, '[data-testid="anime-title"]')) === 'Aventura Estelar' && (await count(win3, '[data-testid="topbar-search-input"]')) === 1, 10000, 150);
+    await fill(win3, '[data-testid="topbar-search-input"]', 'teste');
+    await blur(win3);
+    await press(win3, 'Control+k');
+    const abFocusSel = () => win3.evaluate(() => {
+      const el = document.querySelector('[data-testid="topbar-search-input"]');
+      if (!el) return null;
+      return { active: document.activeElement === el, value: el.value, start: el.selectionStart, end: el.selectionEnd };
+    });
+    await waitUntilNeed('AB', 'Ctrl+K foca e seleciona todo o conteúdo da busca global', async () => {
+      const st = await abFocusSel();
+      return st && st.active && st.value === 'teste' && st.start === 0 && st.end === 5 ? st : null;
+    }, 4000, 80, async () => JSON.stringify(await abFocusSel()));
+    await blur(win3);
+    await press(win3, '/');
+    await waitUntilNeed('AB', 'Barra / fora de campos foca e seleciona a busca global', async () => {
+      const st = await abFocusSel();
+      return st && st.active && st.value === 'teste' && st.start === 0 && st.end === 5 ? st : null;
+    }, 4000, 80, async () => JSON.stringify(await abFocusSel()));
+    await win3.evaluate(() => {
+      const el = document.querySelector('[data-testid="topbar-search-input"]');
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(5, 5);
+    });
+    await press(win3, '/');
+    await waitUntilNeed('AB', 'Barra / dentro do campo de busca digita o caractere normalmente', async () => (await elValue(win3, '[data-testid="topbar-search-input"]')) === 'teste/', 3000, 80, async () => String(await elValue(win3, '[data-testid="topbar-search-input"]')));
+    await fill(win3, '[data-testid="topbar-search-input"]', '');
+    await blur(win3);
+    await win3.evaluate(() => { document.body.dataset.recordingShortcut = '1'; });
+    await blur(win3);
+    await press(win3, 'Control+k');
+    await sleep(250);
+    const abBlockedFocus = await win3.evaluate(() => document.activeElement === document.querySelector('[data-testid="topbar-search-input"]'));
+    need('AB', 'Ctrl+K é ignorado enquanto um atalho está sendo gravado', abBlockedFocus === false, abBlockedFocus);
+    await win3.evaluate(() => { delete document.body.dataset.recordingShortcut; });
+    await goto(win3, 'AB', '#/catalogo');
+    await goto(win3, 'AB', '#/mangas');
+    const abEmit = (cmd) => app3.evaluate(({ BrowserWindow }, c) => {
+      const wins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+      const mainWin = wins.find((w) => w.getBounds().width >= 600) || wins[0];
+      mainWin.emit('app-command', {}, c);
+    }, cmd);
+    await abEmit('browser-backward');
+    check('AB', 'Botão Voltar do mouse retorna de Mangás para Catálogo', await waitHash(win3, '#/catalogo', 6000), hashOf(win3.url()));
+    await abEmit('browser-forward');
+    check('AB', 'Botão Avançar do mouse retorna de Catálogo para Mangás', await waitHash(win3, '#/mangas', 6000), hashOf(win3.url()));
+    await goto(win3, 'AB', '#/configuracoes');
+    await waitCountNeed('AB', 'Configurações abrem para testar a última tela', win3, '[data-testid="settings-page"]', 1, { timeout: 8000 });
+    await waitUntilNeed('AB', 'Última tela visitada é gravada em localStorage', async () => (await win3.evaluate(() => localStorage.getItem('bananaani:lastScreen:v1'))) === '/configuracoes', 4000, 100, async () => String(await win3.evaluate(() => localStorage.getItem('bananaani:lastScreen:v1'))));
+    const abHist1021 = (await getHistoryList(win3)).find((h) => String(h.episodeId) === '1021');
+    need('AB', 'Episódio 1021 está retomável no histórico', !!abHist1021 && Number(abHist1021.position) > 2 && Number(abHist1021.duration) > 14 && Number(abHist1021.position) < Number(abHist1021.duration) * 0.95, abHist1021);
+    await win3.evaluate(() => { location.hash = '#/assistir/1021?anime=101'; });
+    await requirePlaying(win3, 'AB', 'Episódio 1021 retoma do histórico salvo', {
+      w: 640, h: 360, minTime: 0.2, titleRe: /^Ep\. 3 • /, srcRe: /\/media\/ep1\.mp4/, urlRe: /#\/assistir\/1021\?anime=101/, resumeFrom: Number(abHist1021.position),
+    });
+    await sleep(350);
+    const abLastDuringPlayer = await win3.evaluate(() => localStorage.getItem('bananaani:lastScreen:v1'));
+    check('AB', 'Player não sobrescreve a última tela salva', abLastDuringPlayer === '/configuracoes', abLastDuringPlayer);
+    await pauseByButton(win3);
+    await showControls(win3);
+    await click(win3, '[data-testid="player-back"]');
+    check('AB', 'Voltar do player 1021 abre os detalhes do anime 101', await waitHash(win3, '#/anime/101', 8000), hashOf(win3.url()));
+    await waitUntilNeed('AB', 'Última tela é atualizada para a página do anime ao voltar do player', async () => (await win3.evaluate(() => localStorage.getItem('bananaani:lastScreen:v1'))) === '/anime/101', 4000, 100, async () => String(await win3.evaluate(() => localStorage.getItem('bananaani:lastScreen:v1'))));
+
+    // =====================================================================
+    // AC. Leitor de mangá: opções de ajuste, RTL, brilho/filtro/gap, marcador
+    //     e migração das preferências do TomaPC
+    // =====================================================================
+    await win3.evaluate(() => { location.hash = '#/manga/501/capitulo/50101'; });
+    await waitTextNeed('AC', 'Capítulo 1 do mangá 501 abre no leitor', win3, '[data-testid="manga-reader-chapter-title"]', 'Capítulo 1 — O vento começa', { timeout: 12000 });
+    check('AC', 'Leitor de mangá não usa a barra lateral', (await count(win3, '.sidebar')) === 0 && (await count(win3, 'a.nav-item')) === 0, { sidebar: await count(win3, '.sidebar'), nav: await count(win3, 'a.nav-item') });
+    await waitMangaReaderImages(win3, 'AC', 'Três páginas do capítulo carregam', 3);
+    check('AC', 'Painel de opções inicia fechado', (await count(win3, '[data-testid="manga-reader-options"]')) === 0 && (await attr(win3, '[data-testid="manga-reader-options-toggle"]', 'aria-expanded')) === 'false', await attr(win3, '[data-testid="manga-reader-options-toggle"]', 'aria-expanded'));
+    await click(win3, '[data-testid="manga-reader-options-toggle"]');
+    await waitCountNeed('AC', 'Botão Opções abre o painel de ajustes do leitor', win3, '[data-testid="manga-reader-options"]', 1, { timeout: 4000 });
+    check('AC', 'Botão Opções fica expandido', (await attr(win3, '[data-testid="manga-reader-options-toggle"]', 'aria-expanded')) === 'true', await attr(win3, '[data-testid="manga-reader-options-toggle"]', 'aria-expanded'));
+    const acPages = '[data-testid="manga-reader-pages"]';
+    const acPagesStyleVar = (name) => win3.evaluate(({ sel, name }) => {
+      const el = document.querySelector(sel);
+      return el ? el.style.getPropertyValue(name) : null;
+    }, { sel: acPages, name });
+    const acPrefsRaw = () => win3.evaluate(() => localStorage.getItem('bananaani:mangaReaderPrefs:v1'));
+    const acPrefsObj = async () => {
+      try { return JSON.parse(await acPrefsRaw()); } catch { return null; }
+    };
+    await click(win3, '[data-testid="manga-reader-fit-width"]');
+    await waitUntilNeed('AC', 'Ajuste da página: largura é aplicado', async () => (await attr(win3, acPages, 'data-fit')) === 'width' && (await attr(win3, '[data-testid="manga-reader-fit-width"]', 'aria-pressed')) === 'true', 3000, 80);
+    await click(win3, '[data-testid="manga-reader-fit-height"]');
+    await waitUntilNeed('AC', 'Ajuste da página: altura é aplicado', async () => (await attr(win3, acPages, 'data-fit')) === 'height' && (await attr(win3, '[data-testid="manga-reader-fit-height"]', 'aria-pressed')) === 'true', 3000, 80);
+    await click(win3, '[data-testid="manga-reader-fit-free"]');
+    await waitUntilNeed('AC', 'Ajuste da página: livre é aplicado', async () => (await attr(win3, acPages, 'data-fit')) === 'free' && (await attr(win3, '[data-testid="manga-reader-fit-free"]', 'aria-pressed')) === 'true', 3000, 80);
+    await click(win3, '[data-testid="manga-reader-rtl"]');
+    await waitUntilNeed('AC', 'Sentido de leitura RTL ativa data-rtl, classe e aria-pressed', async () => {
+      const p = await win3.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        return el ? { rtl: el.getAttribute('data-rtl'), cls: String(el.className || '') } : null;
+      }, acPages);
+      return p && p.rtl === 'true' && p.cls.includes('is-rtl') && (await attr(win3, '[data-testid="manga-reader-rtl"]', 'aria-pressed')) === 'true' ? p : null;
+    }, 3000, 80);
+    await setRange(win3, '[data-testid="manga-reader-brightness"]', 130);
+    await waitUntilNeed('AC', 'Brilho do leitor aplica 130% na variável CSS', async () => (await acPagesStyleVar('--manga-brightness')) === '130%', 3000, 80, async () => String(await acPagesStyleVar('--manga-brightness')));
+    const acFilterCases = [
+      ['sepia', 'sepia(0.75)'],
+      ['grayscale', 'grayscale(1)'],
+      ['high-contrast', 'contrast(1.35)'],
+      ['warm', 'sepia(0.25) saturate(1.15) hue-rotate(-8deg)'],
+      ['none', 'contrast(1)'],
+    ];
+    for (const [filterId, expectedCss] of acFilterCases) {
+      await selectOpt(win3, '[data-testid="manga-reader-filter"]', filterId);
+      await waitUntilNeed('AC', `Filtro de cor ${filterId} aplica ${expectedCss}`, async () => (await acPagesStyleVar('--manga-extra-filter')) === expectedCss, 3000, 80, async () => String(await acPagesStyleVar('--manga-extra-filter')));
+    }
+    await setRange(win3, '[data-testid="manga-reader-webtoon-gap"]', 24);
+    await waitUntilNeed('AC', 'Espaçamento webtoon aplica 24px na variável CSS', async () => (await acPagesStyleVar('--manga-gap')) === '24px', 3000, 80, async () => String(await acPagesStyleVar('--manga-gap')));
+    const acPrefsScroll = { mode: 'scroll', zoom: 100, autoAdvance: false, fit: 'free', rtl: true, brightness: 130, filter: 'none', webtoonGap: 24 };
+    await waitUntilNeed('AC', 'Preferências do leitor ficam salvas no localStorage', async () => {
+      const p = await acPrefsObj();
+      return p && stableStringify(p) === stableStringify(acPrefsScroll) ? p : null;
+    }, 4000, 100, async () => JSON.stringify(await acPrefsObj()));
+    await click(win3, '[data-testid="manga-reader-mode-single"]');
+    await waitUntilNeed('AC', 'Modo página única mostra apenas uma página e o indicador Página 1 de 3', async () => {
+      const info = await win3.evaluate(() => ({
+        mode: document.querySelector('[data-testid="manga-reader-pages"]')?.getAttribute('data-mode') || '',
+        frames: document.querySelectorAll('[data-testid="manga-page-frame"]').length,
+        num: document.querySelector('[data-testid="manga-page-frame"]')?.getAttribute('data-page-number') || '',
+        ind: String(document.querySelector('[data-testid="manga-reader-page-indicator"]')?.textContent || '').replace(/\s+/g, ' ').trim(),
+      }));
+      return info.mode === 'single' && info.frames === 1 && info.num === '1' && info.ind === 'Página 1 de 3' ? info : null;
+    }, 4000, 100, async () => JSON.stringify(await win3.evaluate(() => ({ mode: document.querySelector('[data-testid="manga-reader-pages"]')?.getAttribute('data-mode'), frames: document.querySelectorAll('[data-testid="manga-page-frame"]').length, ind: document.querySelector('[data-testid="manga-reader-page-indicator"]')?.textContent }))));
+    await click(win3, '[data-testid="manga-reader-page-next"]');
+    await waitUntilNeed('AC', 'Próxima página avança para Página 2 de 3', async () => {
+      const ind = (await text(win3, '[data-testid="manga-reader-page-indicator"]')) || '';
+      const num = await attr(win3, '[data-testid="manga-page-frame"]', 'data-page-number');
+      return ind === 'Página 2 de 3' && num === '2' ? { ind, num } : null;
+    }, 4000, 100, async () => `${await text(win3, '[data-testid="manga-reader-page-indicator"]')} / frame=${await attr(win3, '[data-testid="manga-page-frame"]', 'data-page-number')}`);
+    await clearToasts(win3);
+    await click(win3, '[data-testid="manga-reader-bookmark-toggle"]');
+    await waitToastNeed('AC', 'Marcar página 2 exibe toast de marcador', win3, 'Página 2 marcada como marcador.', 4000);
+    await waitTextNeed('AC', 'Rótulo do marcador indica a página 2', win3, '[data-testid="manga-reader-bookmark-label"]', 'Marcador na página 2.');
+    await waitUntilNeed('AC', 'Botão de marcador fica pressionado e livro guarda página 1 (zero-based)', async () => {
+      const pressed = await attr(win3, '[data-testid="manga-reader-bookmark-toggle"]', 'aria-pressed');
+      const raw = await win3.evaluate(() => localStorage.getItem('bananaani:mangaBookmarks:v1'));
+      let obj = null;
+      try { obj = JSON.parse(raw); } catch { obj = null; }
+      return pressed === 'true' && obj && stableStringify(obj) === stableStringify({ '501:50101': 1 }) ? obj : null;
+    }, 3000, 100, async () => `pressed=${await attr(win3, '[data-testid="manga-reader-bookmark-toggle"]', 'aria-pressed')}`);
+    await click(win3, '[data-testid="manga-reader-page-prev"]');
+    await waitTextNeed('AC', 'Página anterior volta para Página 1 de 3', win3, '[data-testid="manga-reader-page-indicator"]', 'Página 1 de 3');
+    await clearToasts(win3);
+    await click(win3, '[data-testid="manga-reader-bookmark-jump"]');
+    await waitToastNeed('AC', 'Ir para o marcador exibe toast com a página', win3, 'Marcador: página 2.', 4000);
+    await waitTextNeed('AC', 'Ir para o marcador leva para Página 2 de 3', win3, '[data-testid="manga-reader-page-indicator"]', 'Página 2 de 3');
+    await clearToasts(win3);
+    await click(win3, '[data-testid="manga-reader-bookmark-toggle"]');
+    await waitToastNeed('AC', 'Remover marcador da página atual exibe toast', win3, 'Marcador removido deste capítulo.', 4000);
+    await waitTextNeed('AC', 'Rótulo indica que não há marcador no capítulo', win3, '[data-testid="manga-reader-bookmark-label"]', 'Nenhum marcador neste capítulo.');
+    await waitUntilNeed('AC', 'Remover marcador desabilita o salto e limpa o localStorage', async () => {
+      const pressed = await attr(win3, '[data-testid="manga-reader-bookmark-toggle"]', 'aria-pressed');
+      const disabled = await isDisabled(win3, '[data-testid="manga-reader-bookmark-jump"]');
+      const raw = await win3.evaluate(() => localStorage.getItem('bananaani:mangaBookmarks:v1'));
+      let obj = null;
+      try { obj = JSON.parse(raw); } catch { obj = null; }
+      return pressed === 'false' && disabled === true && obj && Object.keys(obj).length === 0 ? obj : null;
+    }, 3000, 100);
+    await setRange(win3, '[data-testid="manga-reader-brightness"]', 100);
+    await waitUntilNeed('AC', 'Brilho volta a 100%', async () => (await acPagesStyleVar('--manga-brightness')) === '100%', 3000, 80);
+    await setRange(win3, '[data-testid="manga-reader-webtoon-gap"]', 10);
+    await waitUntilNeed('AC', 'Espaçamento volta a 10px', async () => (await acPagesStyleVar('--manga-gap')) === '10px', 3000, 80);
+    await click(win3, '[data-testid="manga-reader-rtl"]');
+    await waitUntilNeed('AC', 'RTL é desligado', async () => (await attr(win3, acPages, 'data-rtl')) === 'false' && (await attr(win3, '[data-testid="manga-reader-rtl"]', 'aria-pressed')) === 'false', 3000, 80);
+    await click(win3, '[data-testid="manga-reader-mode-scroll"]');
+    const acPrefsDefault = { mode: 'scroll', zoom: 100, autoAdvance: false, fit: 'free', rtl: false, brightness: 100, filter: 'none', webtoonGap: 10 };
+    await waitUntilNeed('AC', 'Leitor volta ao modo rolagem com três páginas e preferências padrão', async () => {
+      const p = await acPrefsObj();
+      const info = await win3.evaluate(() => ({
+        mode: document.querySelector('[data-testid="manga-reader-pages"]')?.getAttribute('data-mode') || '',
+        rtl: document.querySelector('[data-testid="manga-reader-pages"]')?.getAttribute('data-rtl') || '',
+        frames: document.querySelectorAll('[data-testid="manga-page-frame"]').length,
+      }));
+      return info.mode === 'scroll' && info.rtl === 'false' && info.frames === 3 && p && stableStringify(p) === stableStringify(acPrefsDefault) ? { info, p } : null;
+    }, 4000, 100, async () => JSON.stringify({ prefs: await acPrefsObj(), frames: await count(win3, '[data-testid="manga-page-frame"]') }));
+    await win3.evaluate(() => {
+      localStorage.removeItem('bananaani:mangaReaderPrefs:v1');
+      localStorage.removeItem('tomapc:mangaReaderPrefs:v1');
+      localStorage.removeItem('bananaani:mangaBookmarks:v1');
+      localStorage.setItem('tomapc:mangaReaderPrefs:v1', JSON.stringify({ mode: 'scroll', zoom: 120, autoAdvance: true }));
+    });
+    await win3.reload({ waitUntil: 'domcontentloaded' });
+    await waitTextNeed('AC', 'Leitor recarrega com o capítulo após migrar preferências legadas', win3, '[data-testid="manga-reader-chapter-title"]', 'Capítulo 1 — O vento começa', { timeout: 15000 });
+    await waitMangaReaderImages(win3, 'AC', 'Páginas continuam carregando após recarregar', 3);
+    await waitTextNeed('AC', 'Zoom legado de 120% é aplicado após a migração', win3, '[data-testid="manga-reader-zoom-value"]', '120%');
+    const acPrefsMigrated = { mode: 'scroll', zoom: 120, autoAdvance: true, fit: 'free', rtl: false, brightness: 100, filter: 'none', webtoonGap: 10 };
+    await waitUntilNeed('AC', 'Preferências legadas são migradas para a chave nova com os padrões restantes', async () => {
+      const info = await win3.evaluate(() => {
+        const rawNew = localStorage.getItem('bananaani:mangaReaderPrefs:v1');
+        const rawLegacy = localStorage.getItem('tomapc:mangaReaderPrefs:v1');
+        let parsed = null;
+        try { parsed = rawNew ? JSON.parse(rawNew) : null; } catch { parsed = null; }
+        return { parsed, hasLegacy: rawLegacy !== null };
+      });
+      return info.parsed && stableStringify(info.parsed) === stableStringify(acPrefsMigrated) && !info.hasLegacy ? info : null;
+    }, 5000, 100, async () => JSON.stringify(await win3.evaluate(() => ({ pref: localStorage.getItem('bananaani:mangaReaderPrefs:v1'), legacy: localStorage.getItem('tomapc:mangaReaderPrefs:v1') }))));
+    await win3.evaluate(() => {
+      localStorage.removeItem('bananaani:mangaReaderPrefs:v1');
+      localStorage.removeItem('tomapc:mangaReaderPrefs:v1');
+      localStorage.removeItem('bananaani:mangaBookmarks:v1');
+    });
+
+    // =====================================================================
+    // AD. Virtualização: grade de episódios e lista de capítulos
+    // =====================================================================
+    await win3.evaluate(() => window.bananaAni.clearCache());
+    mock.addSeason('104', { id: '4102', name: 'T2. Longa' }, Array.from({ length: 45 }, (_, i) => ({ id: String(104001 + i), number: i + 1, title: `Episódio longo ${i + 1}`, kind: 'direct' })));
+    await win3.evaluate(() => { location.hash = '#/anime/104'; });
+    await waitTextNeed('AD', 'Anime 104 reabre com a nova temporada longa', win3, '[data-testid="anime-title"]', 'Drama Perdido', { timeout: 12000 });
+    await waitCountNeed('AD', 'Temporada 2 longa aparece nas abas', win3, '[data-testid="season-tab-1"]', 1, { timeout: 10000 });
+    await waitCountNeed('AD', 'Primeiro episódio da temporada 1 disponível', win3, '[data-testid="episode-item-4011"]', 1, { timeout: 10000 });
+    await click(win3, '[data-testid="season-tab-1"]');
+    await waitCountNeed('AD', 'Temporada 2 mostra o primeiro episódio 104001', win3, '[data-testid="episode-item-104001"]', 1, { timeout: 10000 });
+    await waitUntilNeed('AD', 'Grade de 45 episódios é virtualizada com espaçadores', async () => {
+      const info = await win3.evaluate(() => {
+        const el = document.querySelector('[data-testid="episodes-list"]');
+        if (!el) return null;
+        return {
+          virt: el.getAttribute('data-virtualized'),
+          cls: String(el.className || ''),
+          wraps: el.querySelectorAll('.episode-card-wrap[data-episode-wrap]').length,
+          padTop: el.style.paddingTop,
+          padBottom: el.style.paddingBottom,
+          padSum: (parseFloat(el.style.paddingTop) || 0) + (parseFloat(el.style.paddingBottom) || 0),
+        };
+      });
+      return info && info.virt === 'true' && info.cls.includes('is-virtual') && info.wraps > 0 && info.wraps < 45 && info.padTop !== '' && info.padBottom !== '' && info.padSum > 0 ? info : null;
+    }, 8000, 150, async () => JSON.stringify(await win3.evaluate(() => { const el = document.querySelector('[data-testid="episodes-list"]'); return el ? { virt: el.getAttribute('data-virtualized'), wraps: el.querySelectorAll('.episode-card-wrap').length, padTop: el.style.paddingTop, padBottom: el.style.paddingBottom } : null; })));
+    await waitUntilNeed('AD', 'Rolar a grade virtualizada até o fim exibe o episódio 104045', async () => win3.evaluate(() => {
+      const el = document.querySelector('[data-testid="episode-item-104045"]');
+      if (el) return true;
+      const content = document.getElementById('app-content');
+      if (!content) return false;
+      content.scrollTop += Math.max(200, Math.round(content.clientHeight * 0.6));
+      return false;
+    }), 20000, 180, () => 'episódio 104045 não apareceu após rolar a grade');
+    for (let i = 2; i <= 61; i += 1) mock.addChapter('503', { id: '503' + String(i).padStart(2, '0'), name: `Capítulo ${i} — Extra`, number: i, source: 1, source_url: '' });
+    await win3.evaluate(() => { location.hash = '#/manga/503'; });
+    await waitTextNeed('AD', 'Mangá 503 abre com os 61 capítulos', win3, '[data-testid="manga-title"]', 'Lâmina Silenciosa', { timeout: 12000 });
+    await waitTextNeed('AD', 'Contador de capítulos mostra 61', win3, '[data-testid="manga-chapters-count"]', '61', { timeout: 10000 });
+    await waitUntilNeed('AD', 'Lista de 61 capítulos é virtualizada com espaçadores', async () => {
+      const info = await win3.evaluate(() => {
+        const el = document.querySelector('[data-testid="manga-chapters"]');
+        if (!el) return null;
+        return {
+          virt: el.getAttribute('data-virtualized'),
+          cls: String(el.className || ''),
+          items: el.querySelectorAll('[data-testid="manga-chapter-item"]').length,
+          padTop: el.style.paddingTop,
+          padBottom: el.style.paddingBottom,
+          padSum: (parseFloat(el.style.paddingTop) || 0) + (parseFloat(el.style.paddingBottom) || 0),
+        };
+      });
+      return info && info.virt === 'true' && info.cls.includes('is-virtual') && info.items > 0 && info.items < 61 && info.padTop !== '' && info.padBottom !== '' && info.padSum > 0 ? info : null;
+    }, 8000, 150, async () => JSON.stringify(await win3.evaluate(() => { const el = document.querySelector('[data-testid="manga-chapters"]'); return el ? { virt: el.getAttribute('data-virtualized'), items: el.querySelectorAll('[data-testid="manga-chapter-item"]').length, padTop: el.style.paddingTop, padBottom: el.style.paddingBottom } : null; })));
+    await waitUntilNeed('AD', 'Rolar a lista virtualizada até o fim exibe o capítulo 50361', async () => win3.evaluate(() => {
+      const el = document.querySelector('[data-testid="manga-chapters"]');
+      if (!el) return false;
+      if (el.querySelector('[data-testid="manga-chapter-item"][data-chapter-id="50361"]')) return true;
+      el.scrollTop += Math.max(120, Math.round(el.clientHeight * 0.6));
+      return false;
+    }), 20000, 180, () => 'capítulo 50361 não apareceu após rolar a lista');
+    await win3.evaluate(() => { location.hash = '#/manga/501/capitulo/50101'; });
+    await waitTextNeed('AD', 'Capítulo 50101 reabre para reaquecer o cache de páginas', win3, '[data-testid="manga-reader-chapter-title"]', 'Capítulo 1 — O vento começa', { timeout: 12000 });
+    await waitMangaReaderImages(win3, 'AD', 'Páginas do capítulo 50101 carregam do cache limpo', 3);
+    const adPagesDir = path.join(USER_DATA, 'manga-pages');
+    await waitUntilNeed('AD', 'Páginas do mangá voltam a ser gravadas no cache local em disco', async () => {
+      try {
+        const entries = fs.existsSync(adPagesDir) ? fs.readdirSync(adPagesDir).length : 0;
+        return entries > 0 ? entries : null;
+      } catch {
+        return null;
+      }
+    }, 12000, 200, () => `diretório ${adPagesDir} sem arquivos`);
+
+    // =====================================================================
+    // AE. Armazenamento: categorias, limpeza seletiva e proteção de "Outros"
+    // =====================================================================
+    await win3.evaluate(() => { location.hash = '#/configuracoes'; });
+    await waitCountNeed('AE', 'Configurações abrem para o gerenciamento de armazenamento', win3, '[data-testid="settings-page"]', 1, { timeout: 10000 });
+    await waitCountNeed('AE', 'Seção de armazenamento aparece nas configurações', win3, '[data-testid="settings-storage-section"]', 1, { timeout: 8000 });
+    await waitCountNeed('AE', 'Resumo de armazenamento termina de carregar', win3, '[data-testid="storage-summary"]', 1, { timeout: 10000 });
+    const aeSummaryText = await text(win3, '[data-testid="storage-summary"]');
+    const aeDiskFreeText = await text(win3, '[data-testid="storage-disk-free"]');
+    let aeStatfsOk = false;
+    try {
+      const st = fs.statfsSync(USER_DATA);
+      aeStatfsOk = Number(st.bsize) > 0 && Number(st.blocks) > 0 && Number(st.bavail) >= 0;
+    } catch {
+      aeStatfsOk = false;
+    }
+    check('AE', 'Resumo exibe espaço usado e espaço livre no disco', !!aeSummaryText && aeSummaryText.includes('usados pelo aplicativo') && (await count(win3, '[data-testid="storage-disk-free"]')) === 1 && !!aeDiskFreeText && aeDiskFreeText.includes('livres no disco') && aeStatfsOk, { summary: aeSummaryText, diskFree: aeDiskFreeText, statfsOk: aeStatfsOk });
+    const aeLabels = await texts(win3, '.storage-list .storage-row .storage-row-text strong');
+    check('AE', 'Lista de armazenamento mostra as seis categorias na ordem', JSON.stringify(aeLabels) === JSON.stringify(['Catálogo e banco de dados', 'Capas e cache', 'Páginas de mangá', 'Downloads offline', 'Atualizações', 'Outros']), aeLabels);
+    check('AE', 'Categoria Outros é protegida e não oferece botão Limpar', (await text(win3, '[data-testid="storage-row-other"] .storage-protected')) === 'Protegido' && (await count(win3, '[data-testid="storage-clear-other"]')) === 0, { label: await text(win3, '[data-testid="storage-row-other"] .storage-protected'), buttons: await count(win3, '[data-testid="storage-clear-other"]') });
+    await waitUntilNeed('AE', 'Botão Atualizar do armazenamento fica habilitado', async () => (await isDisabled(win3, '[data-testid="storage-refresh"]')) === false, 6000, 100);
+    await click(win3, '[data-testid="storage-refresh"]');
+    await waitUntilNeed('AE', 'Atualizar armazenamento reabilita o botão e mantém o resumo', async () => (await isDisabled(win3, '[data-testid="storage-refresh"]')) === false && (await count(win3, '[data-testid="storage-summary"]')) === 1, 8000, 100);
+    const aeBytes = (usage, id) => {
+      const cat = usage && Array.isArray(usage.categories) ? usage.categories.find((c) => c.id === id) : null;
+      return cat ? Number(cat.bytes) : -1;
+    };
+    for (const id of ['catalog', 'covers', 'mangaPages', 'downloads', 'updates']) {
+      await waitUntilNeed('AE', `Botão Limpar da categoria ${id} acompanha o espaço usado`, async () => {
+        const u = await getStorage(win3);
+        const bytes = aeBytes(u, id);
+        const disabled = await isDisabled(win3, `[data-testid="storage-clear-${id}"]`);
+        return bytes >= 0 && disabled === (bytes <= 0) ? { id, bytes, disabled } : null;
+      }, 8000, 150, async () => JSON.stringify({ usage: await getStorage(win3), disabled: await isDisabled(win3, `[data-testid="storage-clear-${id}"]`) }));
+    }
+    const aeDlBefore = await getDownloadsList(win3);
+    const aeDlBytesBefore = aeBytes(await getStorage(win3), 'downloads');
+    check('AE', 'Downloads offline em disco são 1011 e 2011', aeDlBefore.length === 2 && sameSet(aeDlBefore.map((d) => String(d.episodeId)), ['1011', '2011']) && aeDlBytesBefore > 0 && fs.existsSync(downloadDir('1011')) && fs.existsSync(downloadDir('2011')) && (await isDisabled(win3, '[data-testid="storage-clear-downloads"]')) === false, { ids: aeDlBefore.map((d) => d.episodeId), bytes: aeDlBytesBefore });
+    await clearToasts(win3);
+    await click(win3, '[data-testid="storage-clear-downloads"]');
+    await waitCountNeed('AE', 'Limpar downloads abre diálogo de confirmação', win3, '.modal-card[role="dialog"]', 1, { timeout: 4000 });
+    await waitTextNeed('AE', 'Diálogo de limpar downloads tem título correto', win3, '.modal-card[role="dialog"] h3', 'Limpar Downloads offline?');
+    check('AE', 'Diálogo de limpeza perigosa tem botão danger e cancelar', (await count(win3, '.modal-actions .btn-danger')) === 1 && (await count(win3, '.modal-actions .btn-ghost')) === 1, { danger: await count(win3, '.modal-actions .btn-danger'), ghost: await count(win3, '.modal-actions .btn-ghost') });
+    await click(win3, '.modal-actions .btn-ghost');
+    await waitCountNeed('AE', 'Cancelar fecha o diálogo de limpar downloads', win3, '.modal-card[role="dialog"]', 0, { timeout: 3000 });
+    const aeDlAfterCancel = await getDownloadsList(win3);
+    check('AE', 'Cancelar limpeza mantém downloads, pastas e botão habilitado', aeDlAfterCancel.length === 2 && sameSet(aeDlAfterCancel.map((d) => String(d.episodeId)), ['1011', '2011']) && aeBytes(await getStorage(win3), 'downloads') > 0 && fs.existsSync(downloadDir('1011')) && fs.existsSync(downloadDir('2011')) && (await isDisabled(win3, '[data-testid="storage-clear-downloads"]')) === false, { ids: aeDlAfterCancel.map((d) => d.episodeId), bytes: aeBytes(await getStorage(win3), 'downloads') });
+    await clearToasts(win3);
+    await click(win3, '[data-testid="storage-clear-downloads"]');
+    await waitCountNeed('AE', 'Diálogo de limpar downloads reabre para confirmar', win3, '.modal-card[role="dialog"]', 1, { timeout: 4000 });
+    await clearToasts(win3);
+    await click(win3, '.modal-actions .btn-danger');
+    await waitToastNeed('AE', 'Limpar Downloads offline exibe toast de sucesso', win3, 'Downloads offline limpo.', 8000);
+    await waitCountNeed('AE', 'Diálogo de limpar downloads fecha após confirmar', win3, '.modal-card[role="dialog"]', 0, { timeout: 3000 });
+    await waitUntilNeed('AE', 'Downloads são removidos do banco, do disco e da interface', async () => {
+      const u = await getStorage(win3);
+      const bytes = aeBytes(u, 'downloads');
+      const list = await getDownloadsList(win3);
+      const disabled = await isDisabled(win3, '[data-testid="storage-clear-downloads"]');
+      const root = path.join(USER_DATA, 'downloads');
+      return bytes === 0 && list.length === 0 && disabled === true && !fs.existsSync(downloadDir('1011')) && !fs.existsSync(downloadDir('2011')) && !fs.existsSync(root) ? { bytes, disabled } : null;
+    }, 10000, 150, async () => JSON.stringify({ usage: await getStorage(win3), list: await getDownloadsList(win3), root: fs.existsSync(path.join(USER_DATA, 'downloads')), b1011: fs.existsSync(downloadDir('1011')), b2011: fs.existsSync(downloadDir('2011')), disabled: await isDisabled(win3, '[data-testid="storage-clear-downloads"]') }));
+    await goto(win3, 'AE', '#/downloads');
+    await waitCountNeed('AE', 'Página de downloads abre sem itens', win3, '[data-testid="downloads-page"]', 1, { timeout: 8000 });
+    await waitTextNeed('AE', 'Estado vazio de downloads aparece após a limpeza', win3, '[data-testid="downloads-page"] .empty-state > h3', 'Nenhum download ainda');
+    check('AE', 'Lista de downloads fica vazia após a limpeza', (await count(win3, '[data-testid="downloads-list"]')) === 0 && (await count(win3, '[data-testid^="download-item-"]')) === 0, { list: await count(win3, '[data-testid="downloads-list"]'), items: await count(win3, '[data-testid^="download-item-"]') });
+    await goto(win3, 'AE', '#/configuracoes');
+    await waitCountNeed('AE', 'Configurações reabrem após conferir a página de downloads', win3, '[data-testid="settings-page"]', 1, { timeout: 10000 });
+    await waitCountNeed('AE', 'Resumo de armazenamento recarrega ao voltar', win3, '[data-testid="storage-summary"]', 1, { timeout: 10000 });
+    const aePagesDir = path.join(USER_DATA, 'manga-pages');
+    await waitUntilNeed('AE', 'Páginas de mangá em cache estão disponíveis para limpeza', async () => {
+      const u = await getStorage(win3);
+      const bytes = aeBytes(u, 'mangaPages');
+      const disabled = await isDisabled(win3, '[data-testid="storage-clear-mangaPages"]');
+      const entries = fs.existsSync(aePagesDir) ? fs.readdirSync(aePagesDir).length : 0;
+      return bytes > 0 && disabled === false && entries > 0 ? { bytes, entries } : null;
+    }, 12000, 150, async () => JSON.stringify({ usage: await getStorage(win3), disabled: await isDisabled(win3, '[data-testid="storage-clear-mangaPages"]'), entries: fs.existsSync(aePagesDir) ? fs.readdirSync(aePagesDir).length : 0 }));
+    await clearToasts(win3);
+    await click(win3, '[data-testid="storage-clear-mangaPages"]');
+    await waitCountNeed('AE', 'Limpar páginas de mangá abre diálogo de confirmação', win3, '.modal-card[role="dialog"]', 1, { timeout: 4000 });
+    await waitTextNeed('AE', 'Diálogo de limpar páginas de mangá tem título correto', win3, '.modal-card[role="dialog"] h3', 'Limpar Páginas de mangá?');
+    await clearToasts(win3);
+    await click(win3, '.modal-actions .btn-danger');
+    await waitToastNeed('AE', 'Limpar Páginas de mangá exibe toast de sucesso', win3, 'Páginas de mangá limpo.', 8000);
+    await waitUntilNeed('AE', 'Cache de páginas de mangá é apagado do disco e da interface', async () => {
+      const u = await getStorage(win3);
+      const bytes = aeBytes(u, 'mangaPages');
+      const disabled = await isDisabled(win3, '[data-testid="storage-clear-mangaPages"]');
+      return bytes === 0 && disabled === true && !fs.existsSync(aePagesDir) ? { bytes, disabled } : null;
+    }, 10000, 150, async () => JSON.stringify({ usage: await getStorage(win3), disabled: await isDisabled(win3, '[data-testid="storage-clear-mangaPages"]'), dir: fs.existsSync(aePagesDir) }));
+    let aeCoversBefore = 0;
+    await waitUntilNeed('AE', 'Capas e cache do Chromium acumulam dados para limpar', async () => {
+      const u = await getStorage(win3);
+      const bytes = aeBytes(u, 'covers');
+      const disabled = await isDisabled(win3, '[data-testid="storage-clear-covers"]');
+      if (bytes > 0 && disabled === false) {
+        aeCoversBefore = bytes;
+        return { bytes, disabled };
+      }
+      return null;
+    }, 15000, 200, async () => JSON.stringify({ usage: await getStorage(win3), disabled: await isDisabled(win3, '[data-testid="storage-clear-covers"]') }));
+    await clearToasts(win3);
+    await click(win3, '[data-testid="storage-clear-covers"]');
+    await waitCountNeed('AE', 'Limpar capas e cache abre diálogo de confirmação', win3, '.modal-card[role="dialog"]', 1, { timeout: 4000 });
+    await waitTextNeed('AE', 'Diálogo de limpar capas e cache tem título correto', win3, '.modal-card[role="dialog"] h3', 'Limpar Capas e cache?');
+    await clearToasts(win3);
+    await click(win3, '.modal-actions .btn-danger');
+    await waitToastNeed('AE', 'Limpar Capas e cache exibe toast de sucesso', win3, 'Capas e cache limpo.', 15000);
+    await waitUntilNeed('AE', 'Cache do Chromium é reduzido após a limpeza', async () => {
+      const u = await getStorage(win3);
+      const bytes = aeBytes(u, 'covers');
+      return bytes >= 0 && bytes < aeCoversBefore ? { bytes, before: aeCoversBefore } : null;
+    }, 15000, 250, async () => JSON.stringify({ usage: await getStorage(win3), before: aeCoversBefore }));
+    const aeOther = await win3.evaluate(async () => {
+      try {
+        await window.bananaAni.clearStorage('other');
+        return { ok: true, message: '', code: '' };
+      } catch (e) {
+        return { ok: false, message: String((e && e.message) || ''), code: e && e.code ? String(e.code) : '' };
+      }
+    });
+    check('AE', 'API bloqueia limpeza de Outros com mensagem exata', aeOther.ok === false && aeOther.message === `Os dados em ${LQ}Outros${RQ} incluem backups e configurações e não são apagados por aqui.`, aeOther);
+    const aeBackupsAfter = await getBackups(win3);
+    const aeHistAfter = await getHistoryList(win3);
+    const aeFavsAfter = await getFavoritesList(win3);
+    const aeMangaFavsAfter = await getMangaFavList(win3);
+    const aeSettingsAfter = await getSettings(win3);
+    check('AE', 'Limpezas preservam histórico, favoritos, mangás, backups e configurações', aeHistAfter.length === 6 && sameSet(aeHistAfter.map((h) => String(h.episodeId)), ['1011', '1012', '1021', '2011', '2012', '3011']) && aeFavsAfter.length === 2 && sameSet(idsOf(aeFavsAfter), ['101', '103']) && aeMangaFavsAfter.length === 3 && sameSet(idsOf(aeMangaFavsAfter), ['501', '502', '503']) && aeBackupsAfter.length >= 1 && fs.existsSync(path.join(USER_DATA, 'backups')) && !!aeSettingsAfter && aeSettingsAfter.accent === 'banana', { history: aeHistAfter.map((h) => h.episodeId), favs: idsOf(aeFavsAfter), mangaFavs: idsOf(aeMangaFavsAfter), backups: aeBackupsAfter.length, accent: aeSettingsAfter && aeSettingsAfter.accent });
+
+    // =====================================================================
+    // AF. Backup manual/restauração, toggles, auto-skip com Desfazer e players externos
+    // =====================================================================
+    await waitUntilNeed('AF', 'Lista de backups exibe backup automático e bloco de backup automático', async () => {
+      const autoItems = await count(win3, '[data-testid^="backup-item-"][data-auto="true"]');
+      const autoBlock = await count(win3, '[data-testid="backup-auto"]');
+      return autoItems >= 1 && autoBlock === 1 ? { autoItems, autoBlock } : null;
+    }, 10000, 150, async () => JSON.stringify({ autoItems: await count(win3, '[data-testid^="backup-item-"][data-auto="true"]'), autoBlock: await count(win3, '[data-testid="backup-auto"]'), backups: await getBackups(win3) }));
+    await clearToasts(win3);
+    await click(win3, '[data-testid="backup-create-btn"]');
+    const afCreateToast = await waitToastNeed('AF', 'Criar backup local exibe toast com nome do arquivo', win3, /^Backup local criado: (bananaani-backup-\S+\.json)\.$/, 8000);
+    const afName = /^Backup local criado: (.+?)\.$/.exec(afCreateToast || '')?.[1] || '';
+    need('AF', 'Toast informa nome do backup criado', /^bananaani-backup-.+\.json$/.test(afName), afName);
+    const afBackupPath = path.join(USER_DATA, 'backups', afName);
+    let afPayload = null;
+    await waitUntilNeed('AF', 'Arquivo de backup manual é criado com payload Banana Ani', async () => {
+      try {
+        if (!fs.existsSync(afBackupPath)) return null;
+        const raw = fs.readFileSync(afBackupPath, 'utf8');
+        if (raw.includes(TOKEN)) return null;
+        const p = JSON.parse(raw);
+        if (p.app !== 'Banana Ani' || p.kind !== 'bananaani-backup' || p.version !== 1) return null;
+        if (!p.settings || p.settings.accent !== 'banana') return null;
+        if (!Array.isArray(p.history) || p.history.length !== 6) return null;
+        afPayload = p;
+        return p;
+      } catch {
+        return null;
+      }
+    }, 8000, 150, async () => (fs.existsSync(afBackupPath) ? 'payload inválido' : `arquivo ausente: ${afBackupPath}`));
+    check('AF', 'Backup manual inclui histórico, favoritos, mangás e progresso sem token', !!afPayload && Array.isArray(afPayload.favorites) && afPayload.favorites.length === 2 && Array.isArray(afPayload.mangaFavorites) && afPayload.mangaFavorites.length === 3 && Array.isArray(afPayload.mangaHistory) && afPayload.mangaHistory.length === 5 && Array.isArray(afPayload.mangaProgress) && afPayload.mangaProgress.length === 2 && !!afPayload.animeIntro && typeof afPayload.animeIntro === 'object' && Array.isArray(afPayload.animeIntro) === false, { history: afPayload && afPayload.history && afPayload.history.length, favorites: afPayload && afPayload.favorites && afPayload.favorites.length, mangaFavorites: afPayload && afPayload.mangaFavorites && afPayload.mangaFavorites.length, mangaHistory: afPayload && afPayload.mangaHistory && afPayload.mangaHistory.length, mangaProgress: afPayload && afPayload.mangaProgress && afPayload.mangaProgress.length });
+    await waitUntilNeed('AF', 'Backup recém-criado aparece no topo da lista', async () => {
+      const auto = await attr(win3, '[data-testid="backup-item-0"]', 'data-auto');
+      const txt = await text(win3, '[data-testid="backup-item-0"]');
+      if (auto !== 'false' || !txt || !txt.includes(afName)) return null;
+      const list = await getBackups(win3);
+      const hasAuto = list.some((b) => b.auto === true && /^bananaani-auto-.*\.json$/.test(b.name));
+      const topOk = list.length >= 2 && list[0].name === afName && list[0].auto === false;
+      return hasAuto && topOk ? { auto, txt, list } : null;
+    }, 8000, 150, async () => JSON.stringify({ auto: await attr(win3, '[data-testid="backup-item-0"]', 'data-auto'), text: await text(win3, '[data-testid="backup-item-0"]'), backups: (await getBackups(win3)).map((b) => ({ name: b.name, auto: b.auto })) }));
+    await clearToasts(win3);
+    await click(win3, '[data-testid="backup-restore-0"]');
+    await waitCountNeed('AF', 'Diálogo de restauração de backup abre', win3, '.modal-card[role="dialog"]', 1, { timeout: 4000 });
+    await waitTextNeed('AF', 'Diálogo de restauração tem título correto', win3, '.modal-card[role="dialog"] h3', 'Restaurar este backup?');
+    check('AF', 'Diálogo de restauração usa confirmação primária (não destrutiva)', (await count(win3, '.modal-actions .btn-primary')) === 1 && (await count(win3, '.modal-actions .btn-danger')) === 0, { primary: await count(win3, '.modal-actions .btn-primary'), danger: await count(win3, '.modal-actions .btn-danger') });
+    await clearToasts(win3);
+    await click(win3, '.modal-actions .btn-primary');
+    await waitToastNeed('AF', 'Restaurar backup local exibe toast de sucesso', win3, 'Backup restaurado. Histórico, favoritos, progresso e configurações foram atualizados.', 10000);
+    await waitCountNeed('AF', 'Diálogo de restauração fecha após confirmar', win3, '.modal-card[role="dialog"]', 0, { timeout: 4000 });
+    await waitUntilNeed('AF', 'Restauração mantém histórico, favoritos, mangás e configurações', async () => {
+      const hist = await getHistoryList(win3);
+      const favs = await getFavoritesList(win3);
+      const mangaFavs = await getMangaFavList(win3);
+      const s = await getSettings(win3);
+      const epIds = hist.map((h) => String(h.episodeId));
+      const ok = hist.length === 6 && sameSet(epIds, ['1011', '1012', '1021', '2011', '2012', '3011']) && favs.length === 2 && sameSet(idsOf(favs), ['101', '103']) && mangaFavs.length === 3 && sameSet(idsOf(mangaFavs), ['501', '502', '503']) && s && s.accent === 'banana' && s.reduceMotion === false;
+      return ok ? { epIds, favs: idsOf(favs), mangaFavs: idsOf(mangaFavs), accent: s.accent } : null;
+    }, 10000, 150, async () => JSON.stringify({ hist: (await getHistoryList(win3)).map((h) => h.episodeId), favs: idsOf(await getFavoritesList(win3)), mangaFavs: idsOf(await getMangaFavList(win3)), settings: await getSettings(win3) }));
+    const afBackupsAfterRestore = await getBackups(win3);
+    check('AF', 'Restaurar backup mantém backups automáticos e manual no disco', afBackupsAfterRestore.some((b) => b.auto === true) && afBackupsAfterRestore.some((b) => b.name === afName && b.auto === false), afBackupsAfterRestore.map((b) => ({ name: b.name, auto: b.auto })));
+    const afAutoBackupSwitch = '[data-testid="setting-auto-backup-row"] [role="switch"]';
+    const afFrequencySel = '[data-testid="setting-backup-frequency"]';
+    await waitUntilNeed('AF', 'Configurações restauradas refletem backup automático ligado e diário', async () => {
+      const s = await getSettings(win3);
+      return s && s.autoBackup === true && s.autoBackupFrequency === 'daily' && (await attr(win3, afAutoBackupSwitch, 'aria-checked')) === 'true' && (await elValue(win3, afFrequencySel)) === 'daily' && (await isDisabled(win3, afFrequencySel)) === false ? s : null;
+    }, 8000, 120, async () => JSON.stringify({ s: await getSettings(win3), aria: await attr(win3, afAutoBackupSwitch, 'aria-checked'), freq: await elValue(win3, afFrequencySel), disabled: await isDisabled(win3, afFrequencySel) }));
+    await click(win3, afAutoBackupSwitch);
+    await waitUntilNeed('AF', 'Desligar backup automático desabilita a frequência', async () => {
+      const s = await getSettings(win3);
+      return s && s.autoBackup === false && (await attr(win3, afAutoBackupSwitch, 'aria-checked')) === 'false' && (await isDisabled(win3, afFrequencySel)) === true ? s : null;
+    }, 8000, 120);
+    await click(win3, afAutoBackupSwitch);
+    await waitUntilNeed('AF', 'Religar backup automático reabilita a frequência', async () => {
+      const s = await getSettings(win3);
+      return s && s.autoBackup === true && (await attr(win3, afAutoBackupSwitch, 'aria-checked')) === 'true' && (await isDisabled(win3, afFrequencySel)) === false ? s : null;
+    }, 8000, 120);
+    await selectOpt(win3, afFrequencySel, 'weekly');
+    await waitUntilNeed('AF', 'Frequência do backup automático muda para semanal', async () => {
+      const s = await getSettings(win3);
+      return s && s.autoBackupFrequency === 'weekly' && (await elValue(win3, afFrequencySel)) === 'weekly' ? s : null;
+    }, 8000, 120);
+    await selectOpt(win3, afFrequencySel, 'daily');
+    await waitUntilNeed('AF', 'Frequência do backup automático volta para diária', async () => {
+      const s = await getSettings(win3);
+      return s && s.autoBackupFrequency === 'daily' && (await elValue(win3, afFrequencySel)) === 'daily' ? s : null;
+    }, 8000, 120);
+    const afCheckToggle = async (label, selector, key, initial) => {
+      await waitUntilNeed('AF', `${label}: estado inicial restaurado`, async () => {
+        const s = await getSettings(win3);
+        const aria = await attr(win3, selector, 'aria-checked');
+        return s && s[key] === initial && aria === (initial ? 'true' : 'false') ? { value: s[key], aria } : null;
+      }, 8000, 120, async () => JSON.stringify({ value: (await getSettings(win3) || {})[key], aria: await attr(win3, selector, 'aria-checked') }));
+      await click(win3, selector);
+      await waitUntilNeed('AF', `${label}: alternar para ${!initial ? 'ligado' : 'desligado'} persiste`, async () => {
+        const s = await getSettings(win3);
+        const aria = await attr(win3, selector, 'aria-checked');
+        return s && s[key] === !initial && aria === (!initial ? 'true' : 'false') ? { value: s[key], aria } : null;
+      }, 8000, 120, async () => JSON.stringify({ value: (await getSettings(win3) || {})[key], aria: await attr(win3, selector, 'aria-checked') }));
+      await click(win3, selector);
+      await waitUntilNeed('AF', `${label}: alternar de volta para ${initial ? 'ligado' : 'desligado'} persiste`, async () => {
+        const s = await getSettings(win3);
+        const aria = await attr(win3, selector, 'aria-checked');
+        return s && s[key] === initial && aria === (initial ? 'true' : 'false') ? { value: s[key], aria } : null;
+      }, 8000, 120, async () => JSON.stringify({ value: (await getSettings(win3) || {})[key], aria: await attr(win3, selector, 'aria-checked') }));
+    };
+    await afCheckToggle('Minimizar para a bandeja', '[data-testid="setting-minimize-to-tray-row"] [role="switch"]', 'minimizeToTray', false);
+    await afCheckToggle('Notificações nativas', '[data-testid="setting-desktop-notifications-row"] [role="switch"]', 'desktopNotifications', false);
+    await afCheckToggle('Lembrar última tela', '[data-testid="setting-remember-last-screen-row"] [role="switch"]', 'rememberLastScreen', true);
+    await waitHistoryNeed(win3, 'AF', 'Episódio 3011 está retomável com progresso salvo perto de 5s', '3011', (h) => Math.abs(Number(h.position) - 5) <= 0.5 && Math.abs(Number(h.duration) - 16) <= 0.5 && h.completed === false);
+    await win3.evaluate(() => window.bananaAni.setAnimeIntro('103', { start: 1, end: 8 }));
+    await waitUntilNeed('AF', 'Abertura do anime 103 fica salva como 1s–8s', async () => {
+      const m = await getAnimeIntros(win3);
+      return m && m['103'] && Number(m['103'].start) === 1 && Number(m['103'].end) === 8 ? m : null;
+    }, 5000, 120, async () => JSON.stringify(await getAnimeIntros(win3)));
+    const afSkipSwitch = '[data-testid="setting-skip-intro-row"] [role="switch"]';
+    const afAutoSkipSwitch = '[data-testid="setting-auto-skip-intro-row"] [role="switch"]';
+    check('AF', 'Pular abertura está ligado e automático desligado antes do teste', (await attr(win3, afSkipSwitch, 'aria-checked')) === 'true' && (await attr(win3, afAutoSkipSwitch, 'aria-checked')) === 'false', { skip: await attr(win3, afSkipSwitch, 'aria-checked'), auto: await attr(win3, afAutoSkipSwitch, 'aria-checked') });
+    await click(win3, afAutoSkipSwitch);
+    await waitUntilNeed('AF', 'Ativar Pular abertura automaticamente persiste com Pular abertura ligado', async () => {
+      const s = await getSettings(win3);
+      return s && s.autoSkipIntro === true && s.skipIntroEnabled === true && (await attr(win3, afAutoSkipSwitch, 'aria-checked')) === 'true' && (await attr(win3, afSkipSwitch, 'aria-checked')) === 'true' ? s : null;
+    }, 8000, 120);
+    await clearToasts(win3);
+    const afAutoHud = await hudAfter(win3, () => win3.evaluate(() => { location.hash = '#/assistir/3011?anime=103'; }), /^Abertura pulada \(\+0:\d\d\)$/, 15000);
+    need('AF', 'Pular abertura automaticamente exibe HUD ao abrir o episódio', afAutoHud.ok, afAutoHud);
+    await waitToastNeed('AF', 'Pular abertura automaticamente exibe toast com Desfazer', win3, 'Abertura pulada automaticamente.', 6000);
+    check('AF', 'Toast de pulo automático oferece ação Desfazer', (await text(win3, '.toast-action')) === 'Desfazer', await text(win3, '.toast-action'));
+    const afUndoHud = await hudAfter(win3, () => click(win3, '.toast-action'), 'Abertura restaurada', 3000);
+    need('AF', 'Desfazer o pulo automático exibe HUD de restauração', afUndoHud.ok, afUndoHud);
+    const afRestored = await waitVideo(win3, (s) => !s.paused && s.t > 4.2 && s.t < 7.9, 4000);
+    need('AF', 'Desfazer volta o vídeo para antes do fim da abertura e continua reproduzindo', !!afRestored, afRestored);
+    let afLateState = null;
+    const afLateHud = await hudAfter(win3, async () => {
+      afLateState = await waitVideo(win3, (s) => !s.paused && s.t >= 7.8 && s.t < 12, 6000);
+    }, /^Abertura pulada/, 3500);
+    const afLateToasts = await texts(win3, '.toast-msg');
+    check('AF', 'Abertura não é pulada de novo no mesmo episódio após Desfazer', afLateHud.ok === false && !!afLateState && afLateState.t >= 7.8 && !afLateToasts.some((t) => t.includes('Abertura pulada automaticamente.')), { hud: afLateHud, state: afLateState && { t: afLateState.t, paused: afLateState.paused }, toasts: afLateToasts });
+    await pauseByButton(win3);
+    await showControls(win3);
+    await click(win3, '[data-testid="player-back"]');
+    check('AF', 'Voltar do player 3011 abre os detalhes do anime 103', await waitHash(win3, '#/anime/103', 8000), hashOf(win3.url()));
+    await goto(win3, 'AF', '#/configuracoes');
+    await waitCountNeed('AF', 'Configurações abrem para desligar o auto-skip', win3, '[data-testid="settings-page"]', 1, { timeout: 10000 });
+    await waitCountNeed('AF', 'Switch de auto-skip aparece nas configurações', win3, afAutoSkipSwitch, 1, { timeout: 8000 });
+    await waitUntilNeed('AF', 'Switch de auto-skip aparece ligado', async () => (await attr(win3, afAutoSkipSwitch, 'aria-checked')) === 'true', 5000, 120);
+    await click(win3, afAutoSkipSwitch);
+    await waitUntilNeed('AF', 'Desligar Pular abertura automaticamente persiste preferência', async () => {
+      const s = await getSettings(win3);
+      return s && s.autoSkipIntro === false && (await attr(win3, afAutoSkipSwitch, 'aria-checked')) === 'false' ? s : null;
+    }, 8000, 120, async () => JSON.stringify({ value: (await getSettings(win3) || {}).autoSkipIntro, aria: await attr(win3, afAutoSkipSwitch, 'aria-checked') }));
+    await win3.evaluate(() => window.bananaAni.setAnimeIntro('103', null));
+    await waitUntilNeed('AF', 'Abertura do anime 103 é removida após o teste', async () => {
+      const m = await getAnimeIntros(win3);
+      return m && !Object.prototype.hasOwnProperty.call(m, '103') ? m : null;
+    }, 5000, 120, async () => JSON.stringify(await getAnimeIntros(win3)));
+    const afPlayers0 = await getExternalPlayersApi(win3);
+    check('AF', 'API lista VLC e MPV com nomes, caminhos e disponibilidade', afPlayers0.length === 2 && afPlayers0[0].id === 'vlc' && afPlayers0[0].name === 'VLC media player' && afPlayers0[1].id === 'mpv' && afPlayers0[1].name === 'MPV' && afPlayers0.every((p) => typeof p.path === 'string' && typeof p.available === 'boolean'), afPlayers0);
+    const afEnvKeys = ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA', 'USERPROFILE', 'ProgramData', 'PATH', 'Path'];
+    await app3.evaluate((_e, keys) => {
+      globalThis.__afEnvBackup = keys.map((key) => ({
+        key,
+        has: Object.prototype.hasOwnProperty.call(process.env, key),
+        val: process.env[key],
+      }));
+    }, afEnvKeys);
+    const afNoPlayersDir = path.join(RUN, 'sem-players');
+    try {
+      await app3.evaluate((_e, { keys, dir }) => {
+        for (const key of keys) process.env[key] = dir;
+      }, { keys: afEnvKeys, dir: afNoPlayersDir });
+      const afNoPlayers = await getExternalPlayersApi(win3);
+      check('AF', 'Sem VLC e MPV nos caminhos a API marca ambos indisponíveis', afNoPlayers.length === 2 && afNoPlayers.every((p) => p.available === false && p.path === '') && afNoPlayers[0].id === 'vlc' && afNoPlayers[1].id === 'mpv', afNoPlayers);
+      await win3.evaluate(() => { location.hash = '#/assistir/3011?anime=103'; });
+      await requirePlaying(win3, 'AF', 'Episódio 3011 abre no player principal para testar player externo', {
+        w: 640, h: 360, minTime: 0.2, titleRe: /^Ep\. 1 • /, urlRe: /#\/assistir\/3011\?anime=103/, srcRe: /\/media\/ep1\.mp4/,
+      });
+      await pauseByButton(win3);
+      await showControls(win3);
+      await click(win3, '[data-testid="settings-btn"]');
+      await waitCountNeed('AF', 'Painel de ajustes abre no player 3011', win3, '[data-testid="panel-content-settings"]', 1, { timeout: 5000 });
+      await waitCountNeed('AF', 'Bloco de player externo aparece no painel', win3, '[data-testid="external-player-group"]', 1, { timeout: 4000 });
+      await waitTextNeed('AF', 'Status lista VLC e MPV como não encontrados', win3, '[data-testid="external-players-status"]', 'VLC media player: não encontrado \u00B7 MPV: não encontrado', { timeout: 5000 });
+      await waitUntilNeed('AF', 'Botão de abrir em player externo fica habilitado após detecção', async () => (await isDisabled(win3, '[data-testid="external-player-btn"]')) === false, 5000, 120);
+      await clearToasts(win3);
+      await click(win3, '[data-testid="external-player-btn"]');
+      await waitToastNeed('AF', 'Sem player externo a UI mostra erro claro', win3, 'Nenhum player externo encontrado. Instale o VLC ou o MPV para abrir episódios fora do Banana Ani.', 6000);
+      await win3.evaluate(() => { location.hash = '#/configuracoes'; });
+      await waitCountNeed('AF', 'Configurações reabrem para escolher VLC', win3, '[data-testid="settings-page"]', 1, { timeout: 10000 });
+      await waitCountNeed('AF', 'Seletor de player externo aparece nas configurações', win3, '[data-testid="setting-external-player"]', 1, { timeout: 8000 });
+      await selectOpt(win3, '[data-testid="setting-external-player"]', 'vlc');
+      await waitUntilNeed('AF', 'Player externo padrão é salvo como VLC', async () => {
+        const s = await getSettings(win3);
+        return s && s.externalPlayer === 'vlc' && (await elValue(win3, '[data-testid="setting-external-player"]')) === 'vlc' ? s : null;
+      }, 8000, 120, async () => JSON.stringify({ value: (await getSettings(win3) || {}).externalPlayer, ui: await elValue(win3, '[data-testid="setting-external-player"]') }));
+      await win3.evaluate(() => { location.hash = '#/assistir/3011?anime=103'; });
+      await requirePlaying(win3, 'AF', 'Episódio 3011 reabre para testar VLC ausente', {
+        w: 640, h: 360, minTime: 0.2, titleRe: /^Ep\. 1 • /, urlRe: /#\/assistir\/3011\?anime=103/, srcRe: /\/media\/ep1\.mp4/,
+      });
+      await pauseByButton(win3);
+      await showControls(win3);
+      await click(win3, '[data-testid="settings-btn"]');
+      await waitCountNeed('AF', 'Painel de ajustes reabre no player 3011', win3, '[data-testid="panel-content-settings"]', 1, { timeout: 5000 });
+      await waitTextNeed('AF', 'Status de players externos continua sem VLC e MPV', win3, '[data-testid="external-players-status"]', 'VLC media player: não encontrado \u00B7 MPV: não encontrado', { timeout: 5000 });
+      await waitUntilNeed('AF', 'Botão de abrir em player externo fica habilitado antes de testar VLC', async () => (await isDisabled(win3, '[data-testid="external-player-btn"]')) === false, 5000, 120);
+      await clearToasts(win3);
+      await click(win3, '[data-testid="external-player-btn"]');
+      await waitToastNeed('AF', 'VLC ausente exibe mensagem orientando Detectar automaticamente', win3, `VLC não foi encontrado neste computador. Instale o player ou escolha ${LQ}Detectar automaticamente${RQ} nas Configurações.`, 6000);
+    } finally {
+      await app3
+        .evaluate((_e) => {
+          const backup = globalThis.__afEnvBackup || [];
+          const restored = new Set();
+          for (const item of backup) {
+            const lower = String(item.key).toLowerCase();
+            if (item.has) {
+              process.env[item.key] = item.val;
+              restored.add(lower);
+            }
+          }
+          for (const item of backup) {
+            const lower = String(item.key).toLowerCase();
+            if (!item.has && !restored.has(lower)) {
+              delete process.env[item.key];
+            }
+          }
+          delete globalThis.__afEnvBackup;
+        })
+        .catch(() => undefined);
+    }
+    await win3.evaluate(() => { location.hash = '#/configuracoes'; });
+    await waitCountNeed('AF', 'Configurações reabrem após restaurar o ambiente', win3, '[data-testid="settings-page"]', 1, { timeout: 10000 });
+    await waitCountNeed('AF', 'Seletor de player externo reaparece após restaurar o ambiente', win3, '[data-testid="setting-external-player"]', 1, { timeout: 8000 });
+    await selectOpt(win3, '[data-testid="setting-external-player"]', 'auto');
+    await waitUntilNeed('AF', 'Player externo volta para detecção automática', async () => {
+      const s = await getSettings(win3);
+      return s && s.externalPlayer === 'auto' && (await elValue(win3, '[data-testid="setting-external-player"]')) === 'auto' ? s : null;
+    }, 8000, 120, async () => JSON.stringify({ value: (await getSettings(win3) || {}).externalPlayer, ui: await elValue(win3, '[data-testid="setting-external-player"]') }));
+    const afPlayersAfter = await getExternalPlayersApi(win3);
+    check('AF', 'Ambiente restaurado devolve a mesma detecção real de players externos', stableStringify(afPlayersAfter) === stableStringify(afPlayers0), { antes: afPlayers0, depois: afPlayersAfter });
+    const afFinalSettings = await getSettings(win3);
+    check('AF', 'Configurações finais ficam nos padrões após a seção', !!afFinalSettings && afFinalSettings.accent === 'banana' && afFinalSettings.autoBackup === true && afFinalSettings.autoBackupFrequency === 'daily' && afFinalSettings.minimizeToTray === false && afFinalSettings.desktopNotifications === false && afFinalSettings.rememberLastScreen === true && afFinalSettings.skipIntroEnabled === true && afFinalSettings.autoSkipIntro === false && afFinalSettings.externalPlayer === 'auto', afFinalSettings && { accent: afFinalSettings.accent, autoBackup: afFinalSettings.autoBackup, autoBackupFrequency: afFinalSettings.autoBackupFrequency, minimizeToTray: afFinalSettings.minimizeToTray, desktopNotifications: afFinalSettings.desktopNotifications, rememberLastScreen: afFinalSettings.rememberLastScreen, skipIntroEnabled: afFinalSettings.skipIntroEnabled, autoSkipIntro: afFinalSettings.autoSkipIntro, externalPlayer: afFinalSettings.externalPlayer });
 
   } catch (err) {
     if (!err.recorded) check('FATAL', 'Execução sem exceções', false, String((err && err.stack) || err).slice(0, 1200));
@@ -3305,6 +4559,95 @@ async function getUpdatesFeed(win) {
 }
 async function getAnimeIntros(win) {
   return (await win.evaluate(() => window.bananaAni.getAnimeIntros()).catch(() => null)) || {};
+}
+async function getDownloadsList(win) {
+  return (await win.evaluate(() => window.bananaAni.getDownloads()).catch(() => null)) || [];
+}
+async function waitDownloads(win, pred, timeout = 15000) {
+  let last = null;
+  const hit = await until(async () => {
+    const list = await getDownloadsList(win);
+    last = list;
+    try {
+      return pred(list) ? list : null;
+    } catch {
+      return null;
+    }
+  }, { timeout, interval: 150 });
+  return hit || (last ? { __timeout: true, list: last } : null);
+}
+async function waitDownloadsNeed(section, name, win, pred, timeout = 15000) {
+  const res = await waitDownloads(win, pred, timeout);
+  if (!res || res.__timeout || !Array.isArray(res)) {
+    fail(section, name, `timeout ${timeout}ms; downloads=${JSON.stringify(res && res.__timeout ? res.list : res)}`);
+  }
+  check(section, name, true, res.map((d) => `${d.episodeId}:${d.status}`).join(', '));
+  return res;
+}
+async function getStorage(win) {
+  return win.evaluate(() => window.bananaAni.getStorageUsage()).catch(() => null);
+}
+async function getBackups(win) {
+  return (await win.evaluate(() => window.bananaAni.listBackups()).catch(() => null)) || [];
+}
+async function getExternalPlayersApi(win) {
+  return (await win.evaluate(() => window.bananaAni.getExternalPlayers()).catch(() => null)) || [];
+}
+function watchTimeLabel(totalSeconds) {
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0 min';
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.round((totalSeconds % 3600) / 60);
+  if (hours <= 0) return `${Math.max(1, minutes)} min`;
+  return minutes ? `${hours}h ${minutes}min` : `${hours}h`;
+}
+function downloadDir(episodeId) {
+  return path.join(USER_DATA, 'downloads', crypto.createHash('sha256').update(String(episodeId)).digest('hex').slice(0, 24));
+}
+/** Espelha o cálculo de estatísticas da ProfilePage para conferência independente. */
+function computeProfileStats(history, favorites, mangaHistory, mangaProgress, now = new Date()) {
+  let inProgress = 0;
+  let completed = 0;
+  let watchedSeconds = 0;
+  let weekSeconds = 0;
+  let monthSeconds = 0;
+  const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  startOfWeek.setDate(startOfWeek.getDate() - ((startOfWeek.getDay() + 6) % 7));
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const weekStart = startOfWeek.getTime();
+  const monthStart = startOfMonth.getTime();
+  const perAnime = new Map();
+  for (const h of history || []) {
+    const seconds = Math.max(0, Math.min(h.position, h.duration > 0 ? h.duration : h.position));
+    if (h.percentage >= 0.95) completed += 1;
+    else if (h.percentage > 0.004) inProgress += 1;
+    watchedSeconds += seconds;
+    if (h.updatedAt >= weekStart) weekSeconds += seconds;
+    if (h.updatedAt >= monthStart) monthSeconds += seconds;
+    const entry = perAnime.get(h.animeId) ?? { animeId: h.animeId, title: h.animeTitle, seconds: 0 };
+    entry.seconds += seconds;
+    if (h.animeTitle) entry.title = h.animeTitle;
+    perAnime.set(h.animeId, entry);
+  }
+  const topAnimes = [...perAnime.values()]
+    .filter((a) => a.seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, 5);
+  const mangaCompletedChapters = (mangaHistory || []).filter((h) => h.completed).length;
+  const mangaList = [...(mangaProgress || [])].sort((a, b) => b.updatedAt - a.updatedAt);
+  const mangaInProgress = mangaList.filter((p) => !p.completed).length;
+  return {
+    historyCount: (history || []).length,
+    favoritesCount: (favorites || []).length,
+    inProgress,
+    completed,
+    watchedSeconds,
+    weekSeconds,
+    monthSeconds,
+    topAnimes,
+    mangaCompletedChapters,
+    mangaInProgress,
+    mangaList,
+  };
 }
 function mangaHistoryKeys(list) {
   return (list || []).map((h) => `${h.mangaId}-${h.chapterId}`).sort();

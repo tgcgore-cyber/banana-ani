@@ -1,5 +1,6 @@
 import type {
   AnimeCard,
+  AnimeIntroRange,
   ContentPref,
   HistoryEntry,
   MangaFavorite,
@@ -8,6 +9,7 @@ import type {
   Settings,
 } from './types';
 import { mergeHistory } from './mergeHistory';
+import { normalizeIntroRange } from './intro';
 
 export const BACKUP_APP = 'Banana Ani';
 export const BACKUP_KIND = 'bananaani-backup';
@@ -28,7 +30,8 @@ export interface BackupPayload {
   mangaProgress: MangaProgress[];
   mangaHistory: MangaHistoryEntry[];
   mangaChaptersRead: { mangaId: string; chapterId: string }[];
-  animeIntro: Record<string, number>;
+  /** Intervalo da abertura por anime (`{ start, end }` em segundos). */
+  animeIntro: Record<string, AnimeIntroRange>;
   contentPrefs: Record<string, ContentPref>;
 }
 
@@ -40,7 +43,7 @@ export interface BackupSource {
   mangaProgress?: MangaProgress[];
   mangaHistory?: MangaHistoryEntry[];
   mangaChaptersRead?: { mangaId: string; chapterId: string }[];
-  animeIntro?: Record<string, number>;
+  animeIntro?: Record<string, AnimeIntroRange | number>;
   contentPrefs?: Record<string, ContentPref>;
 }
 
@@ -54,7 +57,7 @@ const SETTINGS_KEYS: (keyof Settings)[] = [
   'autoNextDelay',
   'resumePlayback',
   'skipIntroEnabled',
-  'introDuration',
+  'autoSkipIntro',
   'defaultVolume',
   'defaultRate',
   'subtitleSize',
@@ -63,6 +66,12 @@ const SETTINGS_KEYS: (keyof Settings)[] = [
   'subtitleOffset',
   'shortcuts',
   'showContinueOnHome',
+  'minimizeToTray',
+  'desktopNotifications',
+  'rememberLastScreen',
+  'autoBackup',
+  'autoBackupFrequency',
+  'externalPlayer',
 ];
 
 function pickSettings(raw: unknown): Partial<Settings> | undefined {
@@ -108,12 +117,13 @@ export function buildBackupPayload(parts: BackupSource, exportedAt = new Date().
   };
 }
 
-function sanitizeIntroMap(raw: unknown): Record<string, number> {
-  const out: Record<string, number> = {};
+function sanitizeIntroMap(raw: unknown): Record<string, AnimeIntroRange> {
+  const out: Record<string, AnimeIntroRange> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-    const n = Number(value);
-    if (id && Number.isFinite(n)) out[String(id)] = Math.min(300, Math.max(5, Math.round(n)));
+    if (!id) continue;
+    const range = normalizeIntroRange(value);
+    if (range) out[String(id)] = range;
   }
   return out;
 }

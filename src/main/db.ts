@@ -3,7 +3,10 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type {
   AnimeCard,
+  AnimeIntroRange,
   ContentPref,
+  DownloadItem,
+  DownloadStatus,
   HistoryEntry,
   MangaCard,
   MangaChapterMeta,
@@ -16,6 +19,7 @@ import type {
   Settings,
 } from '../shared/types';
 import { ACCENTS, DEFAULT_SETTINGS, DEFAULT_SHORTCUTS } from '../shared/defaults';
+import { normalizeIntroRange } from '../shared/intro';
 import { normalizeUpdateServerUrl } from '../shared/version';
 
 type SqlValue = string | number | null | Uint8Array | bigint;
@@ -36,6 +40,14 @@ export interface FavoriteRow {
   addedAt: number;
 }
 
+/** Download offline como fica guardado no SQLite (inclui pasta local e metadados do stream). */
+export interface StoredDownload extends DownloadItem {
+  /** Pasta relativa dentro de dataDir()/downloads (ou caminho absoluto legado). */
+  dir: string;
+  /** JSON com o StreamInfo offline (demais qualidades, legendas, faixas de áudio). */
+  meta: string;
+}
+
 function normalizeSettings(raw: Partial<Settings> | null | undefined): Settings {
   const s = { ...DEFAULT_SETTINGS, ...(raw ?? {}) } as Settings;
   if (!ACCENTS.some((a) => a.id === s.accent)) s.accent = DEFAULT_SETTINGS.accent;
@@ -47,10 +59,18 @@ function normalizeSettings(raw: Partial<Settings> | null | undefined): Settings 
   s.defaultRate = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(s.defaultRate) ? s.defaultRate : 1;
   s.autoNextDelay = [3, 5, 8, 10].includes(s.autoNextDelay) ? s.autoNextDelay : 5;
   if (typeof s.skipIntroEnabled !== 'boolean') s.skipIntroEnabled = DEFAULT_SETTINGS.skipIntroEnabled;
+  if (typeof s.autoSkipIntro !== 'boolean') s.autoSkipIntro = DEFAULT_SETTINGS.autoSkipIntro;
   if (typeof s.autoUpdate !== 'boolean') s.autoUpdate = DEFAULT_SETTINGS.autoUpdate;
+  if (typeof s.minimizeToTray !== 'boolean') s.minimizeToTray = DEFAULT_SETTINGS.minimizeToTray;
+  if (typeof s.desktopNotifications !== 'boolean') s.desktopNotifications = DEFAULT_SETTINGS.desktopNotifications;
+  if (typeof s.rememberLastScreen !== 'boolean') s.rememberLastScreen = DEFAULT_SETTINGS.rememberLastScreen;
+  if (typeof s.autoBackup !== 'boolean') s.autoBackup = DEFAULT_SETTINGS.autoBackup;
+  if (!['daily', 'weekly'].includes(s.autoBackupFrequency)) s.autoBackupFrequency = DEFAULT_SETTINGS.autoBackupFrequency;
+  if (!['auto', 'vlc', 'mpv'].includes(s.externalPlayer)) s.externalPlayer = DEFAULT_SETTINGS.externalPlayer;
   // Endereço do servidor de atualizações: só HTTPS (ou HTTP em loopback); inválido vira '' (usa build).
   s.updateServerUrl = normalizeUpdateServerUrl(s.updateServerUrl);
-  s.introDuration = Math.min(300, Math.max(5, Math.round(Number.isFinite(Number(s.introDuration)) ? Number(s.introDuration) : DEFAULT_SETTINGS.introDuration)));
+  // Campo legado (duração global de abertura): removido — cada anime tem seu próprio intervalo.
+  delete (s as unknown as Record<string, unknown>).introDuration;
   s.subtitleOffset = Math.min(10, Math.max(-10, Number.isFinite(s.subtitleOffset) ? s.subtitleOffset : 0));
   s.shortcuts = { ...DEFAULT_SHORTCUTS, ...(raw?.shortcuts ?? {}) };
   // Corrige apenas valores inválidos (não texto); atalho vazio é uma escolha válida do usuário.
@@ -134,7 +154,7 @@ export class Db {
         manga_id TEXT NOT NULL, chapter_id TEXT NOT NULL, read_at INTEGER NOT NULL, PRIMARY KEY (manga_id, chapter_id)
       );
       CREATE TABLE IF NOT EXISTS anime_intro (
-        anime_id TEXT PRIMARY KEY, seconds REAL NOT NULL, updated_at INTEGER NOT NULL
+        anime_id TEXT PRIMARY KEY, start_seconds REAL NOT NULL, end_seconds REAL NOT NULL, updated_at INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS content_prefs (
         anime_id TEXT PRIMARY KEY, quality TEXT, audio TEXT, subtitle_id TEXT, updated_at INTEGER NOT NULL
@@ -142,12 +162,57 @@ export class Db {
       CREATE TABLE IF NOT EXISTS manga_updates_seen (
         manga_id TEXT PRIMARY KEY, seen_chapter_id TEXT NOT NULL, seen_chapter_title TEXT, updated_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS downloads (
+        episode_id TEXT PRIMARY KEY, anime_id TEXT NOT NULL, anime_title TEXT NOT NULL, anime_cover TEXT,
+        episode_number TEXT NOT NULL, episode_title TEXT NOT NULL, season_id TEXT, season_name TEXT, thumbnail TEXT,
+        quality_id TEXT NOT NULL, quality_label TEXT NOT NULL, quality_height INTEGER, kind TEXT NOT NULL,
+        dir TEXT NOT NULL, meta TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL, progress REAL NOT NULL DEFAULT 0,
+        received_bytes INTEGER NOT NULL DEFAULT 0, total_bytes INTEGER, error TEXT,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+      );
     `);
     // Migração: a coluna "completed" do histórico permite marcar/desmarcar episódios manualmente.
     const historyCols = this.all<{ name: string }>('PRAGMA table_info(history)');
     if (!historyCols.some((c) => c.name === 'completed')) {
       this.db.exec('ALTER TABLE history ADD COLUMN completed INTEGER NOT NULL DEFAULT 0');
       this.db.exec('UPDATE history SET completed = 1 WHERE percentage >= 0.95');
+    }
+    // Migração: abertura por anime passou de duração global (coluna "seconds") para intervalo { start, end }.
+    const introCols = this.all<{ name: string }>('PRAGMA table_info(anime_intro)');
+    if (!introCols.some((c) => c.name === 'start_seconds')) {
+      let legacy: { anime_id: string; seconds: number; updated_at: number }[] = [];
+      if (introCols.some((c) => c.name === 'seconds')) {
+        try {
+          legacy = this.all<{ anime_id: string; seconds: number; updated_at: number }>(
+            'SELECT anime_id, seconds, updated_at FROM anime_intro',
+          );
+        } catch {
+          legacy = [];
+        }
+      }
+      this.db.exec('BEGIN');
+      try {
+        this.db.exec('DROP TABLE IF EXISTS anime_intro');
+        this.db.exec(`CREATE TABLE anime_intro (
+          anime_id TEXT PRIMARY KEY, start_seconds REAL NOT NULL, end_seconds REAL NOT NULL, updated_at INTEGER NOT NULL
+        )`);
+        const insert = this.db.prepare(
+          'INSERT INTO anime_intro (anime_id, start_seconds, end_seconds, updated_at) VALUES (?, ?, ?, ?)',
+        );
+        for (const row of legacy) {
+          const range = normalizeIntroRange(row.seconds);
+          if (!range) continue;
+          insert.run(String(row.anime_id), range.start, range.end, Number(row.updated_at) || Date.now());
+        }
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          /* ignore */
+        }
+        throw err;
+      }
     }
   }
 
@@ -167,8 +232,9 @@ export class Db {
     return this.db.prepare(sql).get(...params) as unknown as T | undefined;
   }
 
-  private run(sql: string, ...params: SqlValue[]): void {
-    this.db.prepare(sql).run(...params);
+  private run(sql: string, ...params: SqlValue[]): { changes: number | bigint } {
+    const res = this.db.prepare(sql).run(...params);
+    return { changes: res.changes };
   }
 
   // ---------------- Settings ----------------
@@ -324,6 +390,17 @@ export class Db {
       return null;
     }
     return this.upsertHistory(mode, { ...input, position: 1, duration: 1 }, updatedAt, true);
+  }
+
+  /** Marca/desmarca vários episódios em uma única transação (ex.: temporada inteira). */
+  setEpisodesWatched(mode: Mode, inputs: ProgressInput[], watched: boolean, updatedAt = Date.now()): void {
+    if (!Array.isArray(inputs) || !inputs.length) return;
+    this.tx(() => {
+      for (const input of inputs) {
+        if (!input || !input.episodeId || !input.animeId) continue;
+        this.setEpisodeWatched(mode, input, watched, updatedAt);
+      }
+    });
   }
 
   getHistoryEntry(mode: Mode, episodeId: string): HistoryEntry | null {
@@ -624,33 +701,123 @@ export class Db {
   }
 
   // ---------------- Player: abertura por anime / preferências por conteúdo ----------------
-  getAnimeIntros(): Record<string, number> {
-    const out: Record<string, number> = {};
-    for (const row of this.all<{ anime_id: string; seconds: number }>('SELECT anime_id, seconds FROM anime_intro')) {
-      out[String(row.anime_id)] = Number(row.seconds);
+  getAnimeIntros(): Record<string, AnimeIntroRange> {
+    const out: Record<string, AnimeIntroRange> = {};
+    for (const row of this.all<{ anime_id: string; start_seconds: number; end_seconds: number }>(
+      'SELECT anime_id, start_seconds, end_seconds FROM anime_intro',
+    )) {
+      const range = normalizeIntroRange({ start: row.start_seconds, end: row.end_seconds });
+      if (range) out[String(row.anime_id)] = range;
     }
     return out;
   }
 
-  getAnimeIntro(animeId: string): number | null {
-    const row = this.get<{ seconds: number }>('SELECT seconds FROM anime_intro WHERE anime_id = ?', String(animeId));
-    return row ? Number(row.seconds) : null;
+  getAnimeIntro(animeId: string): AnimeIntroRange | null {
+    const row = this.get<{ start_seconds: number; end_seconds: number }>(
+      'SELECT start_seconds, end_seconds FROM anime_intro WHERE anime_id = ?',
+      String(animeId),
+    );
+    if (!row) return null;
+    return normalizeIntroRange({ start: row.start_seconds, end: row.end_seconds });
   }
 
-  setAnimeIntro(animeId: string, seconds: number | null, updatedAt = Date.now()): Record<string, number> {
-    if (seconds === null || seconds === undefined || !Number.isFinite(Number(seconds))) {
+  setAnimeIntro(
+    animeId: string,
+    range: AnimeIntroRange | number | null,
+    updatedAt = Date.now(),
+  ): Record<string, AnimeIntroRange> {
+    const normalized = normalizeIntroRange(range);
+    if (!normalized) {
       this.run('DELETE FROM anime_intro WHERE anime_id = ?', String(animeId));
     } else {
-      const value = Math.min(300, Math.max(5, Math.round(Number(seconds))));
       this.run(
-        `INSERT INTO anime_intro (anime_id, seconds, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT(anime_id) DO UPDATE SET seconds = excluded.seconds, updated_at = excluded.updated_at`,
+        `INSERT INTO anime_intro (anime_id, start_seconds, end_seconds, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(anime_id) DO UPDATE SET start_seconds = excluded.start_seconds,
+           end_seconds = excluded.end_seconds, updated_at = excluded.updated_at`,
         String(animeId),
-        value,
+        normalized.start,
+        normalized.end,
         updatedAt,
       );
     }
     return this.getAnimeIntros();
+  }
+
+  // ---------------- Downloads offline de episódios ----------------
+  getDownloads(): StoredDownload[] {
+    return this.all<Record<string, any>>('SELECT * FROM downloads ORDER BY created_at ASC, episode_id ASC').map(rowToStoredDownload);
+  }
+
+  getDownload(episodeId: string): StoredDownload | null {
+    const row = this.get<Record<string, any>>('SELECT * FROM downloads WHERE episode_id = ?', String(episodeId));
+    return row ? rowToStoredDownload(row) : null;
+  }
+
+  saveDownload(download: StoredDownload): void {
+    this.run(
+      `INSERT INTO downloads (
+         episode_id, anime_id, anime_title, anime_cover, episode_number, episode_title, season_id, season_name,
+         thumbnail, quality_id, quality_label, quality_height, kind, dir, meta, status, progress,
+         received_bytes, total_bytes, error, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(episode_id) DO UPDATE SET
+         anime_id = excluded.anime_id, anime_title = excluded.anime_title, anime_cover = excluded.anime_cover,
+         episode_number = excluded.episode_number, episode_title = excluded.episode_title,
+         season_id = excluded.season_id, season_name = excluded.season_name, thumbnail = excluded.thumbnail,
+         quality_id = excluded.quality_id, quality_label = excluded.quality_label,
+         quality_height = excluded.quality_height, kind = excluded.kind, dir = excluded.dir, meta = excluded.meta,
+         status = excluded.status, progress = excluded.progress, received_bytes = excluded.received_bytes,
+         total_bytes = excluded.total_bytes, error = excluded.error, updated_at = excluded.updated_at`,
+      String(download.episodeId),
+      String(download.animeId),
+      String(download.animeTitle ?? ''),
+      download.animeCover ?? null,
+      String(download.episodeNumber ?? ''),
+      String(download.episodeTitle ?? ''),
+      download.seasonId ?? null,
+      download.seasonName ?? null,
+      download.thumbnail ?? null,
+      String(download.qualityId ?? ''),
+      String(download.qualityLabel ?? ''),
+      download.qualityHeight ?? null,
+      download.kind === 'hls' ? 'hls' : 'mp4',
+      String(download.dir ?? ''),
+      String(download.meta ?? '{}'),
+      String(download.status),
+      Number.isFinite(download.progress) ? Math.min(100, Math.max(0, download.progress)) : 0,
+      Math.max(0, Math.round(Number(download.receivedBytes) || 0)),
+      download.totalBytes === null || download.totalBytes === undefined ? null : Math.max(0, Math.round(Number(download.totalBytes) || 0)),
+      download.error ?? null,
+      Number(download.createdAt) || Date.now(),
+      Number(download.updatedAt) || Date.now(),
+    );
+  }
+
+  updateDownload(
+    episodeId: string,
+    patch: Partial<Pick<StoredDownload, 'status' | 'progress' | 'receivedBytes' | 'totalBytes' | 'error' | 'updatedAt'>>,
+  ): StoredDownload | null {
+    const current = this.getDownload(episodeId);
+    if (!current) return null;
+    const updated: StoredDownload = { ...current, ...patch };
+    if (!('error' in patch)) updated.error = current.error;
+    this.saveDownload(updated);
+    return this.getDownload(episodeId);
+  }
+
+  removeDownload(episodeId: string): void {
+    this.run('DELETE FROM downloads WHERE episode_id = ?', String(episodeId));
+  }
+
+  /** Marca downloads interrompidos por fechamento do app como erro (permite tentar de novo). */
+  markInterruptedDownloads(now = Date.now()): number {
+    const res = this.run(
+      `UPDATE downloads SET status = 'error', error = ?, updated_at = ?
+       WHERE status IN ('queued', 'downloading', 'processing')`,
+      'Download interrompido. Tente novamente.',
+      now,
+    );
+    return Number(res.changes) || 0;
   }
 
   getContentPref(animeId: string): ContentPref | undefined {
@@ -1031,6 +1198,16 @@ export class Db {
     this.run('UPDATE catalog_sync SET next_page = 0, done = 0, updated_at = ?', Date.now());
   }
 
+  /** Remove o índice local do catálogo e o progresso de sincronização (limpeza seletiva). */
+  clearCatalog(): void {
+    this.run('DELETE FROM catalog_index');
+    this.run('DELETE FROM catalog_sync');
+  }
+
+  vacuum(): void {
+    this.db.exec('VACUUM');
+  }
+
   private tx(fn: () => void): void {
     this.db.exec('BEGIN');
     try {
@@ -1063,6 +1240,35 @@ export class Db {
       this.run('DELETE FROM manga_updates_seen');
     }
   }
+}
+
+function rowToStoredDownload(r: Record<string, any>): StoredDownload {
+  const statuses: DownloadStatus[] = ['queued', 'downloading', 'processing', 'completed', 'error'];
+  const status = statuses.includes(r.status) ? (r.status as DownloadStatus) : 'error';
+  return {
+    episodeId: String(r.episode_id),
+    animeId: String(r.anime_id),
+    animeTitle: String(r.anime_title ?? ''),
+    animeCover: r.anime_cover ?? undefined,
+    episodeNumber: String(r.episode_number ?? ''),
+    episodeTitle: String(r.episode_title ?? ''),
+    seasonId: r.season_id ?? undefined,
+    seasonName: r.season_name ?? undefined,
+    thumbnail: r.thumbnail ?? undefined,
+    qualityId: String(r.quality_id ?? ''),
+    qualityLabel: String(r.quality_label ?? ''),
+    qualityHeight: r.quality_height === null || r.quality_height === undefined ? undefined : Number(r.quality_height),
+    kind: r.kind === 'hls' ? 'hls' : 'mp4',
+    status,
+    progress: Math.min(100, Math.max(0, Number(r.progress) || 0)),
+    receivedBytes: Math.max(0, Number(r.received_bytes) || 0),
+    totalBytes: r.total_bytes === null || r.total_bytes === undefined ? null : Number(r.total_bytes),
+    error: r.error ?? undefined,
+    createdAt: Number(r.created_at) || 0,
+    updatedAt: Number(r.updated_at) || 0,
+    dir: String(r.dir ?? ''),
+    meta: String(r.meta ?? '{}'),
+  };
 }
 
 function safeParseArray(value: string | null | undefined): string[] | undefined {

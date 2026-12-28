@@ -1,23 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowUpDown,
   Calendar,
+  Check,
   CheckCircle2,
   Clock3,
+  Download,
+  EyeOff,
   Film,
   Heart,
   Info,
   ListVideo,
   Play,
+  Search,
+  SkipForward,
   Star,
   Tv,
 } from 'lucide-react';
-import type { AnimeDetailResponse, Episode } from '@shared/types';
+import type { AnimeDetailResponse, DownloadItem, Episode, ProgressInput, Season, StreamQuality } from '@shared/types';
 import { api, errMsg } from '../api';
 import { useApp } from '../state/AppContext';
-import { formatDate, formatDurationLabel, formatPercent, formatRating } from '../lib/format';
+import { formatDurationLabel, formatPercent, formatRating } from '../lib/format';
+import { useVirtualGrid } from '../lib/virtual';
 import { AnimeCard } from '../components/cards';
 import { EmptyState, ErrorState, InfoPill, LazyImage, Skeleton, Spinner } from '../components/ui';
 
@@ -37,10 +45,54 @@ function EpisodeSkeleton() {
   );
 }
 
+/** Normaliza texto para busca (sem acentos, minúsculas). */
+function foldText(value: string): string {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function episodeMatchesQuery(ep: Episode, rawQuery: string): boolean {
+  const q = foldText(rawQuery);
+  if (!q) return true;
+  if (/^\d+$/.test(q)) {
+    return ep.number === Number(q) || String(ep.numberLabel).trim() === q;
+  }
+  const haystack = foldText(
+    `${ep.numberLabel ?? ''} ${ep.number ?? ''} ep ${ep.number ?? ''} episodio ${ep.number ?? ''} ${ep.title ?? ''}`,
+  );
+  return haystack.includes(q);
+}
+
+function defaultDownloadQualityId(qualities: StreamQuality[], preferred: string): string {
+  const direct = qualities.find((q) => q.id === preferred);
+  if (direct) return direct.id;
+  if (preferred === 'fhd' || preferred === 'mhd' || preferred === 'shd') {
+    const wanted = preferred === 'fhd' ? 1080 : preferred === 'mhd' ? 720 : 480;
+    const closest = [...qualities].sort(
+      (a, b) => Math.abs((a.height ?? 0) - wanted) - Math.abs((b.height ?? 0) - wanted),
+    )[0];
+    if (closest) return closest.id;
+  }
+  return qualities[0]?.id ?? '';
+}
+
 export default function AnimePage() {
   const { animeId = '' } = useParams();
   const navigate = useNavigate();
-  const { history, toggleFavorite, setEpisodeWatched, showToast, mode } = useApp();
+  const {
+    history,
+    toggleFavorite,
+    setEpisodeWatched,
+    setEpisodesWatched,
+    downloads,
+    refreshDownloads,
+    settings,
+    showToast,
+    mode,
+  } = useApp();
 
   const [data, setData] = useState<AnimeDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,8 +104,24 @@ export default function AnimePage() {
   const [order, setOrder] = useState<'asc' | 'desc'>('asc');
   const [favBusy, setFavBusy] = useState(false);
   const [watchBusyId, setWatchBusyId] = useState<string | null>(null);
+  const [seasonBusy, setSeasonBusy] = useState(false);
+  const [episodeQuery, setEpisodeQuery] = useState('');
+  const [unwatchedOnly, setUnwatchedOnly] = useState(false);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+
+  // Modal de download por episódio.
+  const [downloadTarget, setDownloadTarget] = useState<Episode | null>(null);
+  const [downloadQualities, setDownloadQualities] = useState<StreamQuality[]>([]);
+  const [downloadQualityId, setDownloadQualityId] = useState('');
+  const [downloadModalLoading, setDownloadModalLoading] = useState(false);
+  const [downloadModalError, setDownloadModalError] = useState<string | null>(null);
+  const [downloadStarting, setDownloadStarting] = useState(false);
+
   const loadSeq = useRef(0);
   const epSeq = useRef(0);
+  const downloadSeq = useRef(0);
+  const highlightTimer = useRef<number | null>(null);
+  const pendingScrollIdRef = useRef<string | null>(null);
 
   const loadAnime = useCallback(async () => {
     const seq = ++loadSeq.current;
@@ -104,6 +172,19 @@ export default function AnimePage() {
     void loadEpisodes();
   }, [loadEpisodes]);
 
+  // Limpa filtros/busca ao trocar de temporada ou anime.
+  useEffect(() => {
+    setEpisodeQuery('');
+    setUnwatchedOnly(false);
+    setHighlightId(null);
+  }, [seasonId, animeId]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+    };
+  }, []);
+
   const details = data?.details;
   const seasons = data?.seasons ?? details?.seasons ?? [];
 
@@ -112,6 +193,77 @@ export default function AnimePage() {
     history.forEach((h) => map.set(h.episodeId, h));
     return map;
   }, [history]);
+
+  const downloadByEpisode = useMemo(() => {
+    const map = new Map<string, DownloadItem>();
+    downloads.forEach((d) => map.set(d.episodeId, d));
+    return map;
+  }, [downloads]);
+
+  const visibleEpisodes = useMemo(() => {
+    return episodes.filter((ep) => {
+      const watched = historyByEpisode.get(ep.id);
+      const completed = !!watched && watched.percentage >= 0.95;
+      if (unwatchedOnly && completed) return false;
+      return episodeMatchesQuery(ep, episodeQuery);
+    });
+  }, [episodes, episodeQuery, unwatchedOnly, historyByEpisode]);
+
+  // Próximo não assistido: primeiro episódio não concluído na ordem atual da temporada.
+  const nextUnwatched = useMemo(() => {
+    return episodes.find((ep) => {
+      const watched = historyByEpisode.get(ep.id);
+      return !(watched && watched.percentage >= 0.95);
+    }) ?? null;
+  }, [episodes, historyByEpisode]);
+
+  const grid = useVirtualGrid({
+    itemCount: visibleEpisodes.length,
+    minColumnWidth: 212,
+    gap: 12,
+    estimateRowHeight: (w) => Math.round((w * 9) / 16) + 55,
+    threshold: 40,
+  });
+
+  const flashHighlight = useCallback((id: string) => {
+    setHighlightId(id);
+    if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+    highlightTimer.current = window.setTimeout(() => {
+      highlightTimer.current = null;
+      setHighlightId((prev) => (prev === id ? null : prev));
+    }, 2600);
+  }, []);
+
+  const handleGoNextUnwatched = () => {
+    if (!nextUnwatched) {
+      showToast('Todos os episódios desta temporada já foram assistidos.', 'info');
+      return;
+    }
+    const idx = visibleEpisodes.findIndex((ep) => ep.id === nextUnwatched.id);
+    if (idx < 0) {
+      // O episódio está oculto pelos filtros: limpa e rola depois de renderizar.
+      pendingScrollIdRef.current = nextUnwatched.id;
+      setEpisodeQuery('');
+      setUnwatchedOnly(false);
+      return;
+    }
+    grid.scrollToIndex(idx, { block: 'center' });
+    flashHighlight(nextUnwatched.id);
+  };
+
+  // Rola até o episódio pendente depois que os filtros são limpos.
+  useEffect(() => {
+    const id = pendingScrollIdRef.current;
+    if (!id) return;
+    const idx = visibleEpisodes.findIndex((ep) => ep.id === id);
+    if (idx < 0) return;
+    pendingScrollIdRef.current = null;
+    const timer = window.setTimeout(() => {
+      grid.scrollToIndex(idx, { block: 'center' });
+      flashHighlight(id);
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [visibleEpisodes, grid.scrollToIndex, flashHighlight]);
 
   const resumeEntry = useMemo(() => {
     return history.find((h) => h.animeId === animeId && h.percentage > 0.004 && h.percentage < 0.95);
@@ -154,27 +306,31 @@ export default function AnimePage() {
     }
   };
 
+  const makeProgressInput = (ep: Episode, seasonList: Season[], activeSeasonId: string): ProgressInput | null => {
+    if (!details) return null;
+    const season = seasonList.find((s) => s.id === (ep.seasonId ?? activeSeasonId));
+    return {
+      animeId: details.id,
+      animeTitle: details.title,
+      animeCover: details.cover,
+      episodeId: ep.id,
+      seasonId: ep.seasonId ?? activeSeasonId,
+      seasonName: season?.name,
+      episodeNumber: ep.numberLabel || String(ep.number),
+      episodeTitle: ep.title,
+      thumbnail: ep.thumbnail || details.banner || details.cover || undefined,
+      position: 1,
+      duration: 1,
+    };
+  };
+
   const handleToggleWatched = async (ep: Episode, completed: boolean) => {
     if (!details || watchBusyId) return;
+    const input = makeProgressInput(ep, seasons, seasonId);
+    if (!input) return;
     setWatchBusyId(ep.id);
-    const season = seasons.find((s) => s.id === (ep.seasonId ?? seasonId));
     try {
-      await setEpisodeWatched(
-        {
-          animeId: details.id,
-          animeTitle: details.title,
-          animeCover: details.cover,
-          episodeId: ep.id,
-          seasonId: ep.seasonId ?? seasonId,
-          seasonName: season?.name,
-          episodeNumber: ep.numberLabel || String(ep.number),
-          episodeTitle: ep.title,
-          thumbnail: ep.thumbnail || details.banner || details.cover || undefined,
-          position: 1,
-          duration: 1,
-        },
-        !completed,
-      );
+      await setEpisodeWatched(input, !completed);
       showToast(
         completed ? 'Episódio marcado como não assistido.' : 'Episódio marcado como assistido.',
         'success',
@@ -183,6 +339,118 @@ export default function AnimePage() {
       showToast(errMsg(err, 'Não foi possível atualizar o episódio.'), 'error');
     } finally {
       setWatchBusyId(null);
+    }
+  };
+
+  const completedInSeason = useMemo(
+    () =>
+      episodes.filter((ep) => {
+        const h = historyByEpisode.get(ep.id);
+        return !!h && h.percentage >= 0.95;
+      }).length,
+    [episodes, historyByEpisode],
+  );
+  const allSeasonWatched = episodes.length > 0 && completedInSeason === episodes.length;
+
+  const handleSeasonWatched = async () => {
+    if (!details || !episodes.length || seasonBusy) return;
+    const markWatched = !allSeasonWatched;
+    const inputs = episodes
+      .map((ep) => makeProgressInput(ep, seasons, seasonId))
+      .filter((input): input is ProgressInput => !!input);
+    if (!inputs.length) return;
+    setSeasonBusy(true);
+    try {
+      await setEpisodesWatched(inputs, markWatched);
+      showToast(
+        markWatched
+          ? `Temporada inteira marcada como assistida (${inputs.length} ${inputs.length === 1 ? 'episódio' : 'episódios'}).`
+          : 'Temporada inteira desmarcada.',
+        'success',
+      );
+    } catch (err) {
+      showToast(errMsg(err, 'Não foi possível atualizar a temporada.'), 'error');
+    } finally {
+      setSeasonBusy(false);
+    }
+  };
+
+  const closeDownloadModal = useCallback(() => {
+    if (downloadStarting) return;
+    downloadSeq.current += 1;
+    setDownloadTarget(null);
+    setDownloadQualities([]);
+    setDownloadQualityId('');
+    setDownloadModalError(null);
+    setDownloadModalLoading(false);
+  }, [downloadStarting]);
+
+  const openDownloadModal = useCallback(
+    async (ep: Episode) => {
+      if (!details) return;
+      const existing = downloadByEpisode.get(ep.id);
+      if (existing && existing.status !== 'error') {
+        navigate('/downloads');
+        return;
+      }
+      const seq = ++downloadSeq.current;
+      setDownloadTarget(ep);
+      setDownloadQualities([]);
+      setDownloadQualityId('');
+      setDownloadModalError(null);
+      setDownloadModalLoading(true);
+      try {
+        const stream = await api().getStream({ animeId: details.id, episodeId: ep.id });
+        if (seq !== downloadSeq.current) return;
+        if (stream.unavailable || !stream.qualities.length) {
+          setDownloadModalError(stream.message || 'Este episódio não está disponível para download.');
+          return;
+        }
+        setDownloadQualities(stream.qualities);
+        const preferred = stream.prefs?.quality ?? settings.defaultQuality;
+        setDownloadQualityId(defaultDownloadQualityId(stream.qualities, preferred));
+      } catch (err) {
+        if (seq !== downloadSeq.current) return;
+        setDownloadModalError(errMsg(err, 'Não foi possível consultar as qualidades deste episódio.'));
+      } finally {
+        if (seq === downloadSeq.current) setDownloadModalLoading(false);
+      }
+    },
+    [details, downloadByEpisode, navigate, settings.defaultQuality],
+  );
+
+  useEffect(() => {
+    if (!downloadTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDownloadModal();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [downloadTarget, closeDownloadModal]);
+
+  const confirmDownload = async () => {
+    if (!details || !downloadTarget || !downloadQualityId || downloadStarting) return;
+    setDownloadStarting(true);
+    setDownloadModalError(null);
+    try {
+      await api().startDownload({
+        animeId: details.id,
+        episodeId: downloadTarget.id,
+        qualityId: downloadQualityId,
+      });
+      await refreshDownloads();
+      showToast(
+        `Download do episódio ${downloadTarget.numberLabel || downloadTarget.number} adicionado à fila.`,
+        'success',
+      );
+      setDownloadStarting(false);
+      closeDownloadModal();
+    } catch (err) {
+      setDownloadModalError(errMsg(err, 'Não foi possível iniciar o download.'));
+      setDownloadStarting(false);
     }
   };
 
@@ -254,6 +522,9 @@ export default function AnimePage() {
       state: { animeId: details.id, seasonId, animeTitle: details.title },
     });
   };
+
+  const filtered = episodeQuery.trim().length > 0 || unwatchedOnly;
+  const renderedEpisodes = visibleEpisodes.slice(grid.startIndex, grid.endIndex);
 
   return (
     <div className="page anime-page" data-testid="anime-page">
@@ -377,7 +648,9 @@ export default function AnimePage() {
                 {epLoading
                   ? 'Carregando episódios...'
                   : episodes.length
-                    ? `${episodes.length} ${episodes.length === 1 ? 'episódio disponível' : 'episódios disponíveis'} nesta temporada`
+                    ? filtered
+                      ? `${visibleEpisodes.length} de ${episodes.length} ${episodes.length === 1 ? 'episódio' : 'episódios'} nesta temporada`
+                      : `${episodes.length} ${episodes.length === 1 ? 'episódio disponível' : 'episódios disponíveis'} nesta temporada`
                     : 'Selecione uma temporada para ver os episódios'}
               </p>
             </div>
@@ -433,6 +706,68 @@ export default function AnimePage() {
                 )}
               </div>
             )}
+
+            {!epLoading && !epError && episodes.length > 0 && (
+              <div className="episodes-toolbar" data-testid="episodes-toolbar">
+                <label className="episodes-search">
+                  <Search size={15} />
+                  <input
+                    type="search"
+                    value={episodeQuery}
+                    onChange={(e) => setEpisodeQuery(e.target.value)}
+                    placeholder="Buscar episódio por número ou título..."
+                    aria-label="Buscar episódio por número ou título"
+                    data-testid="episode-search"
+                  />
+                </label>
+                <div className="episodes-toolbar-actions">
+                  <button
+                    type="button"
+                    className={`btn btn-glass btn-sm episodes-filter-toggle ${unwatchedOnly ? 'is-active' : ''}`}
+                    aria-pressed={unwatchedOnly}
+                    onClick={() => setUnwatchedOnly((v) => !v)}
+                    title="Mostrar apenas episódios não assistidos"
+                    data-testid="episode-filter-unwatched"
+                  >
+                    <EyeOff size={15} /> Não assistidos
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-glass btn-sm"
+                    onClick={handleGoNextUnwatched}
+                    disabled={!nextUnwatched}
+                    title={
+                      nextUnwatched
+                        ? `Ir para o próximo episódio não assistido (Ep. ${nextUnwatched.numberLabel || nextUnwatched.number})`
+                        : 'Todos os episódios já foram assistidos'
+                    }
+                    data-testid="episode-next-unwatched"
+                  >
+                    <SkipForward size={15} /> Próximo não assistido
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-glass btn-sm season-watched-btn ${allSeasonWatched ? 'is-done' : ''}`}
+                    onClick={() => void handleSeasonWatched()}
+                    disabled={seasonBusy}
+                    title={
+                      allSeasonWatched
+                        ? 'Desmarcar todos os episódios desta temporada'
+                        : 'Marcar temporada inteira como assistida'
+                    }
+                    aria-label={
+                      allSeasonWatched
+                        ? 'Desmarcar temporada inteira'
+                        : 'Marcar temporada inteira como assistida'
+                    }
+                    data-testid="season-mark-watched"
+                  >
+                    {seasonBusy ? <Spinner size={14} /> : <CheckCircle2 size={15} />}
+                    {allSeasonWatched ? 'Desmarcar temporada' : 'Marcar temporada inteira'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {epLoading && <EpisodeSkeleton />}
@@ -447,14 +782,57 @@ export default function AnimePage() {
             />
           )}
 
-          {!epLoading && !epError && episodes.length > 0 && (
-            <div className="episodes-grid" data-testid="episodes-list">
-              {episodes.map((ep) => {
+          {!epLoading && !epError && episodes.length > 0 && visibleEpisodes.length === 0 && (
+            <div className="episodes-filter-empty" role="status" data-testid="episodes-filter-empty">
+              <p>Nenhum episódio encontrado com os filtros atuais.</p>
+              <button
+                type="button"
+                className="btn btn-glass btn-sm"
+                onClick={() => {
+                  setEpisodeQuery('');
+                  setUnwatchedOnly(false);
+                }}
+                data-testid="episodes-filter-clear"
+              >
+                Limpar filtros
+              </button>
+            </div>
+          )}
+
+          {!epLoading && !epError && visibleEpisodes.length > 0 && (
+            <div
+              ref={grid.containerRef}
+              className={`episodes-grid ${grid.virtualized ? 'is-virtual' : ''}`}
+              data-testid="episodes-list"
+              data-virtualized={grid.virtualized ? 'true' : 'false'}
+              style={
+                grid.virtualized
+                  ? { paddingTop: grid.paddingTop, paddingBottom: grid.paddingBottom }
+                  : undefined
+              }
+            >
+              {renderedEpisodes.map((ep) => {
                 const watched = historyByEpisode.get(ep.id);
                 const completed = !!watched && watched.percentage >= 0.95;
                 const partial = !!watched && watched.percentage > 0.004 && watched.percentage < 0.95;
+                const dl = downloadByEpisode.get(ep.id);
+                const dlCompleted = dl?.status === 'completed';
+                const dlActive =
+                  !!dl && (dl.status === 'queued' || dl.status === 'downloading' || dl.status === 'processing');
+                const dlError = dl?.status === 'error';
+                const downloadTitle = dlCompleted
+                  ? 'Disponível offline — gerenciar downloads'
+                  : dlActive
+                    ? `Baixando ${Math.round(dl!.progress)}% — abrir downloads`
+                    : dlError
+                      ? 'Download falhou — tentar novamente'
+                      : 'Baixar episódio para assistir offline';
                 return (
-                  <div className="episode-card-wrap" key={ep.id}>
+                  <div
+                    className={`episode-card-wrap ${highlightId === ep.id ? 'is-highlight' : ''}`}
+                    key={ep.id}
+                    data-episode-wrap={ep.id}
+                  >
                     <button
                       type="button"
                       className={`episode-card ${completed ? 'is-watched' : ''} ${partial ? 'is-partial' : ''}`}
@@ -463,39 +841,44 @@ export default function AnimePage() {
                       data-episode-id={ep.id}
                       aria-label={`Assistir episódio ${ep.numberLabel}: ${ep.title}`}
                     >
-                    <div className="episode-thumb">
-                      <LazyImage src={ep.thumbnail || details.banner || details.cover} alt="" />
-                      <div className="episode-thumb-shade" />
-                      <span className="badge badge-dark episode-num">EP {ep.numberLabel}</span>
-                      <div className="episode-badges">
-                        {ep.dubbed && <span className="badge badge-dub">DUB</span>}
-                        {completed && (
-                          <span className="badge badge-done">
-                            <CheckCircle2 size={12} /> Assistido
+                      <div className="episode-thumb">
+                        <LazyImage src={ep.thumbnail || details.banner || details.cover} alt="" />
+                        <div className="episode-thumb-shade" />
+                        <span className="badge badge-dark episode-num">EP {ep.numberLabel}</span>
+                        <div className="episode-badges">
+                          {ep.dubbed && <span className="badge badge-dub">DUB</span>}
+                          {dlCompleted && (
+                            <span className="badge badge-offline" data-testid={`episode-offline-${ep.id}`}>
+                              <Download size={11} /> Offline
+                            </span>
+                          )}
+                          {completed && (
+                            <span className="badge badge-done">
+                              <CheckCircle2 size={12} /> Assistido
+                            </span>
+                          )}
+                        </div>
+                        <span className="play-bubble episode-play">
+                          <Play size={19} fill="currentColor" />
+                        </span>
+                        {ep.durationMinutes > 0 && (
+                          <span className="episode-duration">
+                            <Clock3 size={12} /> {formatDurationLabel(ep.durationMinutes)}
                           </span>
                         )}
+                        {partial && (
+                          <div className="episode-progress" aria-hidden="true">
+                            <span style={{ width: `${Math.max(4, watched!.percentage * 100)}%` }} />
+                          </div>
+                        )}
                       </div>
-                      <span className="play-bubble episode-play">
-                        <Play size={19} fill="currentColor" />
-                      </span>
-                      {ep.durationMinutes > 0 && (
-                        <span className="episode-duration">
-                          <Clock3 size={12} /> {formatDurationLabel(ep.durationMinutes)}
+                      <div className="episode-card-body">
+                        <span className="episode-card-eyebrow">
+                          Episódio {ep.numberLabel}
+                          {partial ? ` • ${formatPercent(watched!.percentage)} assistido` : ''}
                         </span>
-                      )}
-                      {partial && (
-                        <div className="episode-progress" aria-hidden="true">
-                          <span style={{ width: `${Math.max(4, watched!.percentage * 100)}%` }} />
-                        </div>
-                      )}
-                    </div>
-                    <div className="episode-card-body">
-                      <span className="episode-card-eyebrow">
-                        Episódio {ep.numberLabel}
-                        {partial ? ` • ${formatPercent(watched!.percentage)} assistido` : ''}
-                      </span>
-                      <h3 title={ep.title}>{ep.title}</h3>
-                    </div>
+                        <h3 title={ep.title}>{ep.title}</h3>
+                      </div>
                     </button>
                     <button
                       type="button"
@@ -515,6 +898,21 @@ export default function AnimePage() {
                       data-testid={`episode-watch-toggle-${ep.id}`}
                     >
                       <CheckCircle2 size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`episode-download-toggle ${dlCompleted ? 'is-done' : dlActive ? 'is-active' : dlError ? 'is-error' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openDownloadModal(ep);
+                      }}
+                      style={dlActive ? ({ ['--dl-progress' as any]: `${Math.min(100, Math.max(0, dl!.progress))}%` }) : undefined}
+                      aria-label={downloadTitle}
+                      title={downloadTitle}
+                      data-testid={`episode-download-${ep.id}`}
+                      data-status={dl?.status ?? 'none'}
+                    >
+                      {dlError ? <AlertTriangle size={15} /> : dlActive ? <Download size={15} /> : <Download size={15} />}
                     </button>
                   </div>
                 );
@@ -575,6 +973,93 @@ export default function AnimePage() {
           </div>
         </section>
       )}
+
+      {downloadTarget &&
+        createPortal(
+          <div
+            className="modal-backdrop"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) closeDownloadModal();
+            }}
+          >
+            <div className="modal-card download-modal" role="dialog" aria-modal="true" aria-label="Baixar episódio" data-testid="download-modal">
+              <h3>Baixar episódio</h3>
+              <p>
+                {details.title} · Ep. {downloadTarget.numberLabel || downloadTarget.number}
+                {downloadTarget.title ? ` — ${downloadTarget.title}` : ''}
+              </p>
+
+              {downloadModalLoading && (
+                <div className="panel-loading" role="status">
+                  <Spinner size={18} label="Consultando qualidades..." />
+                </div>
+              )}
+
+              {!downloadModalLoading && downloadQualities.length > 0 && (
+                <>
+                  <div className="download-quality-list" role="radiogroup" aria-label="Qualidade do download">
+                    {downloadQualities.map((q) => {
+                      const active = downloadQualityId === q.id;
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`download-quality-option ${active ? 'is-active' : ''}`}
+                          onClick={() => setDownloadQualityId(q.id)}
+                          data-testid={`download-quality-${q.id}`}
+                        >
+                          <span>{q.label}</span>
+                          {q.height && !/\d+\s*p/i.test(q.label) ? <small>{q.height}p</small> : null}
+                          {active && <Check size={16} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="panel-hint">
+                    O download roda em segundo plano. Quando terminar, o episódio aparece em Downloads e pode ser
+                    assistido sem internet.
+                  </p>
+                </>
+              )}
+
+              {downloadModalError && (
+                <p className="download-modal-error" role="alert" data-testid="download-modal-error">
+                  {downloadModalError}
+                </p>
+              )}
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={closeDownloadModal}
+                  disabled={downloadStarting}
+                  data-testid="download-modal-cancel"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void confirmDownload()}
+                  disabled={
+                    downloadStarting ||
+                    downloadModalLoading ||
+                    !downloadQualityId ||
+                    downloadQualities.length === 0
+                  }
+                  data-testid="download-modal-confirm"
+                >
+                  {downloadStarting ? <Spinner size={15} /> : <Download size={15} />}
+                  {downloadStarting ? 'Iniciando...' : 'Baixar'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

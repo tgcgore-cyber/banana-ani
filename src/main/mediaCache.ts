@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { dataDir } from './paths';
 import { APP_VERSION } from '../shared/defaults';
 
@@ -137,22 +138,148 @@ export function clearMangaPageCache(): void {
   }
 }
 
-/** Handler do protocolo banana-media:// usado pelo leitor para servir páginas com cache local. */
-export async function handleMediaProtocol(request: Request): Promise<Response> {
+export interface OfflineMediaLocation {
+  /** Pasta absoluta com os arquivos baixados. */
+  dir: string;
+  kind: 'mp4' | 'hls';
+}
+
+export type OfflineMediaResolver = (episodeId: string) => OfflineMediaLocation | null;
+
+function offlineMime(file: string): string {
+  const ext = path.extname(file).toLowerCase();
+  switch (ext) {
+    case '.m3u8':
+      return 'application/vnd.apple.mpegurl';
+    case '.ts':
+      return 'video/mp2t';
+    case '.mp4':
+    case '.m4s':
+    case '.m4v':
+    case '.cmfv':
+      return 'video/mp4';
+    case '.aac':
+      return 'audio/aac';
+    case '.m4a':
+    case '.cmfa':
+      return 'audio/mp4';
+    case '.mp3':
+      return 'audio/mpeg';
+    case '.vtt':
+      return 'text/vtt; charset=utf-8';
+    default:
+      return 'application/octet-stream';
+  }
+}
+
+/** Serve um arquivo local com suporte a Range (vídeo/segmentos HLS offline). */
+function serveLocalFile(request: Request, file: string, contentType: string): Response {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(file);
+  } catch {
+    return new Response('', { status: 404, headers: { 'access-control-allow-origin': '*' } });
+  }
+  if (!stat.isFile()) return new Response('', { status: 404, headers: { 'access-control-allow-origin': '*' } });
+  const total = stat.size;
+  const headers = new Headers({
+    'content-type': contentType,
+    'accept-ranges': 'bytes',
+    'access-control-allow-origin': '*',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  const rangeHeader = request.headers.get('range');
+  let start = 0;
+  let end = total > 0 ? total - 1 : 0;
+  let status = 200;
+  if (rangeHeader) {
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+    if (match) {
+      if (match[1] === '' && match[2] !== '') {
+        const suffix = Number(match[2]);
+        start = Math.max(0, total - suffix);
+      } else {
+        start = match[1] === '' ? 0 : Number(match[1]);
+        if (match[2] !== '') end = Math.min(total - 1, Number(match[2]));
+      }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= total || end < start) {
+        return new Response('', {
+          status: 416,
+          headers: {
+            'content-range': `bytes */${total}`,
+            'accept-ranges': 'bytes',
+            'access-control-allow-origin': '*',
+          },
+        });
+      }
+      status = 206;
+      headers.set('content-range', `bytes ${start}-${end}/${total}`);
+    }
+  }
+  const length = total === 0 ? 0 : end - start + 1;
+  headers.set('content-length', String(length));
+  if (request.method === 'HEAD' || total === 0) return new Response(null, { status, headers });
+  const stream = fs.createReadStream(file, { start, end });
+  return new Response(Readable.toWeb(stream) as any, { status, headers });
+}
+
+/**
+ * Handler do protocolo banana-media://.
+ * - banana-media://page/?u=...  → páginas de mangá com cache local
+ * - banana-media://offline/<episodeId> → vídeo MP4 baixado
+ * - banana-media://offline-hls/<episodeId>/<arquivo> → playlist/segmentos HLS baixados
+ */
+export async function handleMediaProtocol(request: Request, resolveOffline?: OfflineMediaResolver): Promise<Response> {
   try {
     const url = new URL(request.url);
-    if (url.hostname !== 'page') return new Response('', { status: 404 });
-    const target = url.searchParams.get('u') ?? '';
-    if (!isHttpUrl(target)) return new Response('', { status: 400 });
-    const page = await fetchPageToCache(target);
-    return new Response(new Uint8Array(page.buffer), {
-      status: 200,
-      headers: {
-        'content-type': page.contentType,
-        'cache-control': 'public, max-age=31536000, immutable',
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+          'access-control-allow-headers': '*',
+        },
+      });
+    }
+    if (url.hostname === 'page') {
+      const target = url.searchParams.get('u') ?? '';
+      if (!isHttpUrl(target)) return new Response('', { status: 400 });
+      const page = await fetchPageToCache(target);
+      return new Response(new Uint8Array(page.buffer), {
+        status: 200,
+        headers: {
+          'content-type': page.contentType,
+          'cache-control': 'public, max-age=31536000, immutable',
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    }
+    if (!resolveOffline) return new Response('', { status: 404 });
+    if (url.hostname === 'offline') {
+      const episodeId = decodeURIComponent(url.pathname.replace(/^\/+/, '').split('/')[0] ?? '');
+      if (!episodeId) return new Response('', { status: 400 });
+      const location = resolveOffline(episodeId);
+      if (!location || location.kind !== 'mp4') return new Response('', { status: 404 });
+      return serveLocalFile(request, path.join(location.dir, 'video.mp4'), 'video/mp4');
+    }
+    if (url.hostname === 'offline-hls') {
+      const parts = url.pathname.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+      const episodeId = parts[0] ?? '';
+      const relative = parts.slice(1).join('/');
+      if (!episodeId || !relative) return new Response('', { status: 400 });
+      const location = resolveOffline(episodeId);
+      if (!location || location.kind !== 'hls') return new Response('', { status: 404 });
+      if (relative.includes('\\') || relative.includes('/') || relative.startsWith('.')) {
+        return new Response('', { status: 400 });
+      }
+      const root = path.resolve(location.dir);
+      const file = path.resolve(root, relative);
+      if (path.dirname(file) !== root) return new Response('', { status: 403 });
+      return serveLocalFile(request, file, offlineMime(file));
+    }
+    return new Response('', { status: 404 });
   } catch {
     return new Response('', { status: 404 });
   }

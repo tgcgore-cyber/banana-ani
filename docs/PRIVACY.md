@@ -1,6 +1,6 @@
 # Política de privacidade — Banana Ani
 
-Última atualização: 25 de dezembro de 2026 — versão 1.4.5.
+Última atualização: 28 de dezembro de 2026 — versão 1.5.0.
 
 O Banana Ani é um cliente desktop **independente e não oficial** para Windows. O projeto não opera servidores próprios de conta, catálogo, telemetria ou anúncios e não coleta dados pessoais para si.
 
@@ -8,12 +8,15 @@ O Banana Ani é um cliente desktop **independente e não oficial** para Windows.
 
 O aplicativo grava apenas dados locais, na pasta `%APPDATA%\Banana Ani`:
 
-- `banana-ani.db` (SQLite): catálogo indexado, histórico, favoritos, progresso de leitura, preferências e cache de respostas;
+- `banana-ani.db` (SQLite): catálogo indexado, histórico, favoritos, progresso de leitura, preferências, fila de downloads, cache de respostas e a chave `notification_dedupe` (até 200 chaves de notificações já exibidas, com expiração de 30 dias);
 - `session.json`: sessão de login criptografada com o armazenamento seguro do sistema operacional (DPAPI/Electron `safeStorage`);
-- `Local Storage` e `Preferences`: preferências da interface (por exemplo, aviso de atualização dispensado);
-- `manga-pages/`: cache local das páginas de mangá já lidas.
+- `Local Storage` e `Preferences`: preferências da interface (por exemplo, aviso de atualização dispensado, preferências do leitor de mangá, marcadores de página e última tela visitada);
+- `manga-pages/`: cache local das páginas de mangá já lidas;
+- `downloads/`: episódios baixados manualmente para reprodução offline;
+- `backups/`: backups automáticos (rotativos) e manuais criados pelo próprio aplicativo;
+- `Cache` e demais pastas de cache do Chromium: capas e recursos de interface, que podem ser limpos em **Configurações → Armazenamento**.
 
-O backup exportado pelo aplicativo é um arquivo JSON escolhido pelo usuário e **não inclui token, sessão ou senha**. A desinstalação remove o programa, mas preserva a pasta de dados; o usuário pode apagá-la manualmente.
+O backup exportado pelo aplicativo e os backups locais são arquivos JSON e **não incluem token, sessão ou senha**. Notificações nativas, bandeja e controles de mídia do Windows são integrações locais e não enviam dados. As notificações nativas vêm **desligadas por padrão**; quando o usuário as ativa, são silenciosas, só aparecem com o aplicativo em segundo plano, agrupam capítulos novos em um único aviso e não repetem o mesmo aviso (a chave de deduplicação fica no SQLite local). A desinstalação remove o programa, mas preserva a pasta de dados; o usuário pode apagá-la manualmente ou limpar categorias específicas em **Configurações → Armazenamento** (a categoria “Outros”, que inclui backups e configurações, é protegida).
 
 ## Conexões de rede
 
@@ -28,7 +31,7 @@ O Banana Ani só se comunica com os serviços abaixo, sempre por HTTPS:
 
 As páginas do Tomato Animes, do repositório de atualizações e de download só são abertas no navegador padrão quando o usuário clica em um botão correspondente. O aplicativo não envia dados para outros sistemas além dos listados acima.
 
-O usuário pode desligar a checagem automática de atualizações em **Configurações → Atualizações do aplicativo** (a checagem manual continua disponível) e pode limpar o cache de mangás pelo próprio leitor.
+O usuário pode desligar a checagem automática de atualizações em **Configurações → Atualizações do aplicativo** (a checagem manual continua disponível), ativar ou desativar notificações nativas (elas já vêm desligadas por padrão) e backups automáticos, e limpar o cache de mangás pelo próprio leitor ou em **Configurações → Armazenamento**. A reprodução offline e o player externo usam os arquivos baixados localmente ou as mesmas fontes oficiais já listadas; o VLC/MPV é aberto localmente com a URL do stream ou o arquivo baixado, sem serviços adicionais do projeto.
 
 ## Credenciais e sessão
 

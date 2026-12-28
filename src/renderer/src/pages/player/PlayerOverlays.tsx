@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   ArrowLeft,
   Info,
+  Minimize2,
   Play,
   RotateCcw,
   SkipForward,
+  WifiOff,
 } from 'lucide-react';
 import type { Episode, StreamInfo } from '@shared/types';
 import { Spinner } from '../../components/ui';
@@ -14,10 +16,15 @@ export function PlayerTopbar({
   title,
   subtitle,
   onBack,
+  onOpenMini,
+  offline = false,
 }: {
   title: string;
   subtitle: string;
   onBack: () => void;
+  /** Abre a janela compacta (mini player). Ausente na própria janela compacta. */
+  onOpenMini?: () => void;
+  offline?: boolean;
 }) {
   return (
     <header className="player-topbar" data-testid="player-topbar">
@@ -28,7 +35,25 @@ export function PlayerTopbar({
         <strong data-testid="player-anime-title">{title}</strong>
         <span data-testid="player-episode-title">{subtitle}</span>
       </div>
-      <div className="player-topbar-right" />
+      <div className="player-topbar-right">
+        {offline && (
+          <span className="player-offline-badge" data-testid="player-offline-badge" title="Reproduzindo do armazenamento offline">
+            <WifiOff size={13} /> Offline
+          </span>
+        )}
+        {onOpenMini && (
+          <button
+            type="button"
+            className="player-topbar-btn"
+            onClick={onOpenMini}
+            aria-label="Abrir no mini player"
+            title="Abrir em uma janela compacta sempre no topo para continuar navegando"
+            data-testid="player-mini-btn"
+          >
+            <Minimize2 size={17} /> <span>Mini player</span>
+          </button>
+        )}
+      </div>
       <div className="player-window-space" aria-hidden="true" />
     </header>
   );
@@ -257,7 +282,7 @@ export function SkipIntroButton({
       }}
       onDoubleClick={(e) => e.stopPropagation()}
       aria-label="Pular abertura"
-      title={`Pular abertura (+${durationLabel}) — disponível nos primeiros 5 minutos do episódio`}
+      title={`Pular abertura (até ${durationLabel}) — disponível durante a abertura configurada para este anime`}
       data-testid="skip-intro-btn"
     >
       <span className="quick-action-icon" aria-hidden="true">
@@ -265,7 +290,7 @@ export function SkipIntroButton({
       </span>
       <span className="quick-action-text">
         <strong>Pular abertura</strong>
-        <small>+{durationLabel}</small>
+        <small>até {durationLabel}</small>
       </span>
     </button>
   );

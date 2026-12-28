@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Hls from 'hls.js';
 import { Captions } from 'lucide-react';
-import type { ContentPref, Episode, Settings, StreamInfo, StreamQuality } from '@shared/types';
+import type { AnimeIntroRange, ContentPref, Episode, Settings, StreamInfo, StreamQuality } from '@shared/types';
 import { SHORTCUT_ACTIONS, SUBTITLE_COLORS, SUBTITLE_SIZES, matchesShortcut } from '@shared/defaults';
-import { resolveIntroDuration } from '@shared/intro';
+import { canSkipIntro, formatIntroRange, resolveIntroRange } from '@shared/intro';
 import { isSubtitleFilename } from '@shared/subtitles';
+import { initialPlayerTime, isMiniPlayerWindow } from '../lib/mini';
 import { api, errMsg } from '../api';
 import { useApp } from '../state/AppContext';
 import { formatTime } from '../lib/format';
@@ -27,8 +28,6 @@ import { useEpisodePanel } from './player/useEpisodePanel';
 import type { AudioUiTrack, EndState, PanelTab, PlayerRouteState } from './player/types';
 
 const SHORTCUT_IDS = SHORTCUT_ACTIONS.map((a) => a.id);
-/** Janela em que o botão "Pular abertura" fica disponível no início do episódio. */
-const SKIP_INTRO_WINDOW = 300;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
@@ -54,6 +53,7 @@ export default function PlayerPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { settings, updateSettings, saveProgress, showToast, history, mode } = useApp();
+  const mini = isMiniPlayerWindow();
 
   const routeState = (location.state ?? {}) as PlayerRouteState;
   const animeIdParam = searchParams.get('anime') ?? routeState.animeId ?? '';
@@ -101,6 +101,8 @@ export default function PlayerPage() {
   const hudSeqRef = useRef(0);
   const hudTimerRef = useRef<number | null>(null);
   const controlsTimerRef = useRef<number | null>(null);
+  /** Chave do último intervalo já pulado automaticamente (1x por episódio/intervalo). */
+  const autoSkipDoneRef = useRef('');
 
   const playingRef = useRef(false);
   const waitingRef = useRef(false);
@@ -349,22 +351,44 @@ export default function PlayerPage() {
     [seekTo, showHud],
   );
 
-  const skipIntro = useCallback(() => {
-    const v = videoRef.current;
-    if (!v || endStateRef.current !== 'none') return;
-    const dur =
-      Number.isFinite(v.duration) && v.duration > 0 ? v.duration : playbackRef.current.duration;
-    const current = Number.isFinite(v.currentTime) ? v.currentTime : currentTimeRef.current;
-    const jump = resolveIntroDuration(infoRef.current?.introOverrideSeconds, settingsRef.current.introDuration || 0);
-    if (!(dur > 0) || dur - current <= jump + 1) {
-      showHud('Abertura não pode ser pulada agora');
-      bumpActivity();
-      return;
-    }
-    // Avança somente a duração configurada da abertura, preservando o estado de reprodução.
-    seekTo(Math.min(dur - 0.5, current + jump));
-    showHud(`Abertura pulada (+${formatTime(jump)})`);
-  }, [bumpActivity, seekTo, showHud]);
+  const skipIntro = useCallback(
+    (auto = false) => {
+      const v = videoRef.current;
+      if (!v || endStateRef.current !== 'none') return;
+      const range = resolveIntroRange(infoRef.current?.intro);
+      if (!range) {
+        showHud('Abertura não configurada para este anime');
+        bumpActivity();
+        return;
+      }
+      const dur =
+        Number.isFinite(v.duration) && v.duration > 0 ? v.duration : playbackRef.current.duration;
+      const current = Number.isFinite(v.currentTime) ? v.currentTime : currentTimeRef.current;
+      const target = dur > 0 ? Math.min(dur - 0.5, range.end) : range.end;
+      if (!(target > current + 0.5)) {
+        showHud('Abertura não pode ser pulada agora');
+        bumpActivity();
+        return;
+      }
+      const previous = current;
+      const jump = target - current;
+      // O botão leva direto ao fim da abertura configurada para este anime.
+      seekTo(target);
+      showHud(`Abertura pulada (+${formatTime(jump)})`);
+      showToast(
+        auto ? 'Abertura pulada automaticamente.' : 'Abertura pulada.',
+        'info',
+        {
+          label: 'Desfazer',
+          onClick: () => {
+            seekTo(previous);
+            showHud('Abertura restaurada');
+          },
+        },
+      );
+    },
+    [bumpActivity, seekTo, showHud, showToast],
+  );
 
   const toggleMute = useCallback(() => {
     const v = videoRef.current;
@@ -456,21 +480,26 @@ export default function PlayerPage() {
     [bumpActivity, persistPrefs, showHud],
   );
 
-  const setIntroOverride = useCallback(
-    async (seconds: number | null) => {
+  const setIntroRange = useCallback(
+    async (range: AnimeIntroRange | null) => {
       const i = infoRef.current;
       if (!i?.animeId) return;
+      const normalized = range ? resolveIntroRange(range) : null;
+      if (range && !normalized) {
+        showToast('Intervalo de abertura inválido: o fim deve ser maior que o início.', 'error');
+        return;
+      }
       try {
-        await api().setAnimeIntro(i.animeId, seconds);
-        setInfo((prev) => (prev && prev.episodeId === i.episodeId ? { ...prev, introOverrideSeconds: seconds } : prev));
+        await api().setAnimeIntro(i.animeId, normalized);
+        setInfo((prev) => (prev && prev.episodeId === i.episodeId ? { ...prev, intro: normalized } : prev));
         showToast(
-          seconds === null
-            ? 'Abertura deste anime voltou ao padrão global.'
-            : `Abertura de ${formatTime(resolveIntroDuration(seconds, settingsRef.current.introDuration))} salva para este anime.`,
+          normalized
+            ? `Abertura de ${formatIntroRange(normalized)} salva para este anime.`
+            : 'Abertura deste anime removida.',
           'success',
         );
       } catch (err) {
-        showToast(errMsg(err, 'Não foi possível salvar a duração da abertura.'), 'error');
+        showToast(errMsg(err, 'Não foi possível salvar a abertura deste anime.'), 'error');
       }
     },
     [showToast],
@@ -575,19 +604,28 @@ export default function PlayerPage() {
       setEndState('none');
       setAutoCountdown(0);
       setPanel(null);
-      navigate(`/assistir/${encodeURIComponent(ep.id)}?anime=${encodeURIComponent(animeId)}`, {
-        state: {
-          animeId,
-          seasonId: ep.seasonId ?? i?.seasonId,
-          animeTitle: i?.animeTitle ?? routeStateRef.current.animeTitle,
+      navigate(
+        `/assistir/${encodeURIComponent(ep.id)}?anime=${encodeURIComponent(animeId)}${mini ? '&mini=1' : ''}`,
+        {
+          state: {
+            animeId,
+            seasonId: ep.seasonId ?? i?.seasonId,
+            animeTitle: i?.animeTitle ?? routeStateRef.current.animeTitle,
+          },
         },
-      });
+      );
     },
-    [navigate, saveNow],
+    [mini, navigate, saveNow],
   );
 
   const goBack = useCallback(() => {
     void saveNow(false);
+    if (mini) {
+      // Na janela compacta, voltar fecha o mini player e devolve o foco à janela principal.
+      void api().closeMiniPlayer().catch(() => undefined);
+      void api().showMainWindow().catch(() => undefined);
+      return;
+    }
     const id = infoRef.current?.animeId || animeIdRef.current || routeStateRef.current.animeId;
     try {
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
@@ -596,7 +634,31 @@ export default function PlayerPage() {
     }
     if (id) navigate(`/anime/${encodeURIComponent(id)}`);
     else navigate('/');
-  }, [navigate, saveNow]);
+  }, [mini, navigate, saveNow]);
+
+  const openMini = useCallback(() => {
+    if (mini) return;
+    const i = infoRef.current;
+    if (!i?.animeId) return;
+    const v = videoRef.current;
+    const position = v && Number.isFinite(v.currentTime) ? v.currentTime : currentTimeRef.current;
+    const title = `${i.animeTitle}${i.episodeNumber ? ` • Ep. ${i.episodeNumber}` : ''}`;
+    void saveNow(false);
+    try {
+      v?.pause();
+    } catch {
+      /* ignore */
+    }
+    void api()
+      .openMiniPlayer({ animeId: i.animeId, episodeId: i.episodeId, position, title })
+      .then(() => {
+        void api().setMediaState(null).catch(() => undefined);
+        navigate(`/anime/${encodeURIComponent(i.animeId)}`);
+      })
+      .catch((err) => {
+        showToast(errMsg(err, 'Não foi possível abrir o mini player.'), 'error');
+      });
+  }, [mini, navigate, saveNow, showToast]);
 
   const retryPlayback = useCallback(() => {
     void saveNow(false);
@@ -712,6 +774,7 @@ export default function PlayerPage() {
     pendingStartRef.current = 0;
     shouldAutoPlayRef.current = true;
     lastSavedRef.current = '';
+    autoSkipDoneRef.current = '';
     clearActiveSubtitle();
 
     (async () => {
@@ -731,7 +794,10 @@ export default function PlayerPage() {
         const playable = !res.unavailable && res.qualities.length > 0;
         if (playable) {
           let startAt = 0;
-          if (settingsRef.current.resumePlayback) {
+          const miniStart = mini ? initialPlayerTime() : null;
+          if (miniStart !== null) {
+            startAt = miniStart;
+          } else if (settingsRef.current.resumePlayback) {
             const entry = historyRef.current.find((h) => h.episodeId === res.episodeId);
             if (entry && entry.duration > 0 && entry.position > 2 && entry.position < entry.duration * 0.95) {
               startAt = Math.min(entry.position, Math.max(0, entry.duration - 1));
@@ -754,7 +820,7 @@ export default function PlayerPage() {
         setWaiting(false);
       }
     })();
-  }, [episodeId, reloadKey, saveNow, clearActiveSubtitle, initSubtitlesForEpisode, setSearchParams]);
+  }, [episodeId, reloadKey, mini, saveNow, clearActiveSubtitle, initSubtitlesForEpisode, setSearchParams]);
 
   // Anexa a fonte de vídeo atual (HLS via hls.js ou MP4 nativo) ao elemento <video>.
   useEffect(() => {
@@ -1023,6 +1089,158 @@ export default function PlayerPage() {
     return () => window.clearInterval(id);
   }, [playing, shownInfo, saveNow]);
 
+  // Pula automaticamente a abertura configurada para este anime (1x por episódio/intervalo).
+  useEffect(() => {
+    if (!playing || !shownInfo || endState !== 'none') return;
+    if (!settings.autoSkipIntro || !settings.skipIntroEnabled) return;
+    const range = resolveIntroRange(shownInfo.intro);
+    if (!range) return;
+    if (currentTime < range.start - 0.5 || currentTime >= range.end - 0.5) return;
+    if (duration > 0 && range.end > duration - 1) return;
+    const key = `${shownInfo.episodeId}:${range.start}:${range.end}`;
+    if (autoSkipDoneRef.current === key) return;
+    autoSkipDoneRef.current = key;
+    skipIntro(true);
+  }, [playing, shownInfo, settings.autoSkipIntro, settings.skipIntroEnabled, endState, currentTime, duration, skipIntro]);
+
+  // ------------------------------------------------------------------ Mídia do sistema (barra de tarefas/teclas multimídia)
+  const mediaHandlersRef = useRef<Record<string, () => void>>({});
+  mediaHandlersRef.current = {
+    'play-pause': togglePlay,
+    next: () => {
+      const ep = infoRef.current?.nextEpisode;
+      if (ep) goToEpisode(ep);
+      else showHud('Não há próximo episódio');
+    },
+    previous: () => {
+      const ep = infoRef.current?.previousEpisode;
+      if (ep) goToEpisode(ep);
+      else showHud('Não há episódio anterior');
+    },
+    stop: () => {
+      const v = videoRef.current;
+      if (v && !v.paused) v.pause();
+      void saveNow(false);
+      showHud('Reprodução parada');
+    },
+  };
+
+  useEffect(() => {
+    let off: (() => void) | null = null;
+    try {
+      off = api().onMediaCommand((command) => {
+        if (command === 'play-pause' || command === 'next' || command === 'previous' || command === 'stop') {
+          mediaHandlersRef.current[command]?.();
+        }
+      });
+    } catch {
+      /* ponte indisponível */
+    }
+    return () => {
+      off?.();
+      void api()
+        .setMediaState(null)
+        .catch(() => undefined);
+    };
+  }, []);
+
+  // Estado de reprodução para a barra de tarefas do Windows (botões anterior/play/próximo).
+  useEffect(() => {
+    if (!shownInfo) {
+      void api()
+        .setMediaState(null)
+        .catch(() => undefined);
+      return;
+    }
+    const v = videoRef.current;
+    const position = v && Number.isFinite(v.currentTime) ? v.currentTime : currentTimeRef.current;
+    const total = duration > 0 ? duration : playbackRef.current.duration;
+    void api()
+      .setMediaState({
+        episodeId: shownInfo.episodeId,
+        title: shownInfo.animeTitle,
+        subtitle: `${shownInfo.seasonName ? `${shownInfo.seasonName} • ` : ''}Ep. ${shownInfo.episodeNumber || '?'}${
+          shownInfo.episodeTitle ? ` — ${shownInfo.episodeTitle}` : ''
+        }`,
+        artwork: shownInfo.animeCover || shownInfo.episodeThumbnail,
+        playing,
+        position: Number.isFinite(position) ? position : undefined,
+        duration: total > 0 ? total : undefined,
+        canNext: !!shownInfo.nextEpisode,
+        canPrev: !!shownInfo.previousEpisode,
+      })
+      .catch(() => undefined);
+  }, [shownInfo, playing, duration > 0]);
+
+  // Media Session (teclas multimídia do teclado e sobreposições do sistema).
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const session = navigator.mediaSession;
+    if (typeof MediaMetadata !== 'undefined') {
+      try {
+        const art = shownInfo?.animeCover || shownInfo?.episodeThumbnail;
+        session.metadata = new MediaMetadata({
+          title: shownInfo
+            ? `${shownInfo.animeTitle}${shownInfo.episodeNumber ? ` — Ep. ${shownInfo.episodeNumber}` : ''}`
+            : 'Banana Ani',
+          artist: shownInfo?.episodeTitle || shownInfo?.animeTitle || 'Banana Ani',
+          album: shownInfo?.seasonName || 'Banana Ani',
+          artwork: art ? [{ src: art, sizes: '512x512', type: 'image/jpeg' }] : [],
+        });
+      } catch {
+        /* metadados opcionais */
+      }
+    }
+    const register = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try {
+        session.setActionHandler(action, handler);
+      } catch {
+        /* ação não suportada neste sistema */
+      }
+    };
+    register('play', () => {
+      if (!playingRef.current) togglePlay();
+    });
+    register('pause', () => {
+      if (playingRef.current) togglePlay();
+    });
+    register('previoustrack', () => mediaHandlersRef.current.previous?.());
+    register('nexttrack', () => mediaHandlersRef.current.next?.());
+    register('seekbackward', (details) => seekBy(-(details.seekOffset || 10)));
+    register('seekforward', (details) => seekBy(details.seekOffset || 10));
+    register('seekto', (details) => {
+      if (typeof details.seekTime === 'number') seekTo(details.seekTime);
+    });
+    return () => {
+      for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto'] as MediaSessionAction[]) {
+        register(action, null);
+      }
+    };
+  }, [shownInfo, seekBy, seekTo, togglePlay]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.playbackState = shownInfo ? (playing ? 'playing' : 'paused') : 'none';
+    } catch {
+      /* ignore */
+    }
+  }, [playing, shownInfo]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (!(duration > 0) || !Number.isFinite(currentTime)) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate: rate > 0 ? rate : 1,
+        position: Math.min(duration, Math.max(0, currentTime)),
+      });
+    } catch {
+      /* ignore */
+    }
+  }, [Math.floor(currentTime), Math.floor(duration), rate, shownInfo]);
+
   // Contagem regressiva do próximo episódio automático.
   useEffect(() => {
     if (endState !== 'auto') return;
@@ -1239,7 +1457,7 @@ export default function PlayerPage() {
     : infoLoading
       ? 'Buscando dados do episódio...'
       : 'Episódio';
-  const introDuration = resolveIntroDuration(shownInfo?.introOverrideSeconds, settings.introDuration);
+  const introRange = resolveIntroRange(shownInfo?.intro);
   const nextEpisode = shownInfo?.nextEpisode ?? null;
   const showSkipIntro =
     settings.skipIntroEnabled &&
@@ -1247,9 +1465,8 @@ export default function PlayerPage() {
     endState === 'none' &&
     !panel &&
     !waiting &&
-    duration > 0 &&
-    currentTime < SKIP_INTRO_WINDOW &&
-    duration - currentTime > introDuration + 1;
+    !!introRange &&
+    canSkipIntro(introRange, currentTime, duration);
   const showQuickNext =
     showControls &&
     endState === 'none' &&
@@ -1258,7 +1475,7 @@ export default function PlayerPage() {
     !!nextEpisode;
 
   return (
-    <div className="player-page" data-testid="player-page">
+    <div className={`player-page ${mini ? 'is-mini' : ''}`} data-testid="player-page" data-mini={mini ? 'true' : undefined}>
       <div
         ref={shellRef}
         className={`player-shell ${controlsHidden ? 'controls-hidden' : ''} ${panel ? 'has-panel' : ''} ${isFullscreen ? 'is-fullscreen' : ''} ${dragActive ? 'is-drag-over' : ''}`}
@@ -1358,7 +1575,13 @@ export default function PlayerPage() {
           />
         )}
 
-        <PlayerTopbar title={headerTitle} subtitle={headerSubtitle} onBack={goBack} />
+        <PlayerTopbar
+          title={headerTitle}
+          subtitle={headerSubtitle}
+          onBack={goBack}
+          offline={!!shownInfo?.offline}
+          onOpenMini={!mini && shownInfo && !shownInfo.unavailable ? openMini : undefined}
+        />
 
         {panel && shownInfo && (
           <PlayerPanel
@@ -1379,9 +1602,13 @@ export default function PlayerPage() {
             audioTracks={hlsAudioTracks}
             selectedAudio={selectedAudio}
             onChooseAudio={chooseAudio}
-            introOverride={shownInfo.introOverrideSeconds ?? null}
-            globalIntroDuration={settings.introDuration}
-            onSetIntroOverride={(seconds) => void setIntroOverride(seconds)}
+            intro={shownInfo.intro ?? null}
+            onSetIntro={(range) => void setIntroRange(range)}
+            getCurrentTime={() => {
+              const v = videoRef.current;
+              return v && Number.isFinite(v.currentTime) ? v.currentTime : currentTimeRef.current;
+            }}
+            showToast={showToast}
             subs={subs}
             panelData={panelData}
           />
@@ -1430,8 +1657,8 @@ export default function PlayerPage() {
             quickActions={
               showSkipIntro || showQuickNext ? (
                 <div className="player-quick-actions" data-testid="player-quick-actions">
-                  {showSkipIntro && (
-                    <SkipIntroButton onClick={skipIntro} durationLabel={formatTime(introDuration)} />
+                  {showSkipIntro && introRange && (
+                    <SkipIntroButton onClick={() => skipIntro(false)} durationLabel={formatTime(introRange.end)} />
                   )}
                   {showQuickNext && nextEpisode && (
                     <NextEpisodeButton episode={nextEpisode} onClick={() => goToEpisode(nextEpisode)} />

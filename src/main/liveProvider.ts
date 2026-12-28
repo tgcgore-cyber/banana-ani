@@ -1938,7 +1938,7 @@ export class LiveProvider {
       nextEpisode,
       previousEpisode: flatPrev,
       prefs: this.db.getContentPref(streamAnimeId),
-      introOverrideSeconds: this.db.getAnimeIntro(streamAnimeId),
+      intro: this.db.getAnimeIntro(streamAnimeId),
     };
 
     if (!qualities.length) {

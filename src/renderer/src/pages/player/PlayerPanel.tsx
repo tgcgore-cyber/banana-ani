@@ -6,14 +6,24 @@ import {
   Clock3,
   Info,
   ListVideo,
+  MonitorPlay,
   Settings as SettingsIcon,
   Timer,
   Upload,
   Volume2,
   X,
 } from 'lucide-react';
-import type { Episode, HistoryEntry, StreamInfo, StreamQuality, SubtitleTrack } from '@shared/types';
-import { resolveIntroDuration } from '@shared/intro';
+import type {
+  AnimeIntroRange,
+  Episode,
+  ExternalPlayerInfo,
+  HistoryEntry,
+  StreamInfo,
+  StreamQuality,
+  SubtitleTrack,
+} from '@shared/types';
+import { formatIntroRange, introLength, resolveIntroRange } from '@shared/intro';
+import { api, errMsg } from '../../api';
 import { formatDurationLabel, formatOffset, formatSpeed, formatTime } from '../../lib/format';
 import { Spinner } from '../../components/ui';
 import type { AudioUiTrack, PanelTab } from './types';
@@ -75,10 +85,12 @@ export interface PlayerPanelProps {
   audioTracks: AudioUiTrack[];
   selectedAudio: number;
   onChooseAudio: (index: number) => void;
-  /** Duração personalizada da abertura deste anime (null = usa o padrão global). */
-  introOverride: number | null;
-  globalIntroDuration: number;
-  onSetIntroOverride: (seconds: number | null) => void;
+  /** Intervalo da abertura configurado para este anime (null = não configurado). */
+  intro: AnimeIntroRange | null;
+  onSetIntro: (range: AnimeIntroRange | null) => void;
+  /** Posição atual do vídeo em segundos (usada para capturar início/fim da abertura). */
+  getCurrentTime: () => number;
+  showToast: (message: string, kind?: 'success' | 'error' | 'info') => void;
   subs: SubtitleController;
   panelData: EpisodePanelState;
 }
@@ -98,20 +110,87 @@ export function PlayerPanel({
   audioTracks,
   selectedAudio,
   onChooseAudio,
-  introOverride,
-  globalIntroDuration,
-  onSetIntroOverride,
+  intro,
+  onSetIntro,
+  getCurrentTime,
+  showToast,
   subs,
   panelData,
 }: PlayerPanelProps) {
   const watched = new Map<string, HistoryEntry>();
   history.forEach((h) => watched.set(h.episodeId, h));
-  const effectiveIntro = resolveIntroDuration(introOverride, globalIntroDuration);
-  const [introInput, setIntroInput] = useState<number>(introOverride ?? effectiveIntro);
+
+  const introRange = resolveIntroRange(intro);
+  const [introStart, setIntroStart] = useState<number>(() => introRange?.start ?? 0);
+  const [introEnd, setIntroEnd] = useState<number>(() => introRange?.end ?? 90);
+  const [introError, setIntroError] = useState<string | null>(null);
   useEffect(() => {
-    setIntroInput(introOverride ?? resolveIntroDuration(null, globalIntroDuration));
-  }, [introOverride, globalIntroDuration]);
-  const introInputSafe = Math.min(300, Math.max(5, Math.round(Number(introInput) || effectiveIntro)));
+    const range = resolveIntroRange(intro);
+    setIntroStart(range?.start ?? 0);
+    setIntroEnd(range?.end ?? 90);
+    setIntroError(null);
+  }, [intro]);
+
+  const [externalPlayers, setExternalPlayers] = useState<ExternalPlayerInfo[]>([]);
+  const [externalLoading, setExternalLoading] = useState(false);
+  const [externalBusy, setExternalBusy] = useState(false);
+  useEffect(() => {
+    if (tab !== 'settings') return;
+    let alive = true;
+    setExternalLoading(true);
+    api()
+      .getExternalPlayers()
+      .then((list) => {
+        if (alive) setExternalPlayers(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (alive) setExternalPlayers([]);
+      })
+      .finally(() => {
+        if (alive) setExternalLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab]);
+
+  const captureIntroStart = () => {
+    const now = Math.max(0, Math.floor(getCurrentTime()));
+    setIntroStart(now);
+    setIntroError(null);
+  };
+  const captureIntroEnd = () => {
+    const now = Math.max(1, Math.ceil(getCurrentTime()));
+    setIntroEnd(now);
+    setIntroError(null);
+  };
+  const saveIntro = () => {
+    if (!Number.isFinite(introStart) || !Number.isFinite(introEnd)) {
+      setIntroError('Informe números válidos para o início e o fim da abertura.');
+      return;
+    }
+    const range = resolveIntroRange({ start: introStart, end: introEnd });
+    if (!range) {
+      setIntroError('O fim da abertura deve ser maior que o início (mínimo de 1 segundo).');
+      return;
+    }
+    setIntroError(null);
+    onSetIntro(range);
+  };
+  const openExternal = async () => {
+    if (externalBusy) return;
+    setExternalBusy(true);
+    try {
+      await api().openExternalPlayer({ animeId: info.animeId, episodeId: info.episodeId });
+      showToast('Episódio aberto no player externo.', 'success');
+    } catch (err) {
+      showToast(errMsg(err, 'Nenhum player externo disponível. Instale o VLC ou o MPV.'), 'error');
+    } finally {
+      setExternalBusy(false);
+    }
+  };
+  const introStartSafe = Number.isFinite(introStart) ? introStart : 0;
+  const introEndSafe = Number.isFinite(introEnd) ? introEnd : 0;
 
   return (
     <aside className="player-panel" data-testid="player-panel" data-panel={tab} role="dialog" aria-label="Painel do player">
@@ -317,45 +396,131 @@ export function PlayerPanel({
               </div>
             )}
 
-            <div className="panel-group">
+            <div className="panel-group" data-testid="intro-range-group">
               <h4>
                 <Timer size={15} /> Abertura deste anime
               </h4>
-              <div className="panel-intro-row">
-                <input
-                  type="number"
-                  className="input panel-intro-input"
-                  min={5}
-                  max={300}
-                  step={1}
-                  value={introInput}
-                  onChange={(e) => setIntroInput(Number(e.target.value))}
-                  aria-label="Duração da abertura deste anime em segundos"
-                  data-testid="intro-override-input"
-                />
-                <span className="panel-intro-unit">segundos</span>
+              <div className="panel-intro-range">
+                <div className="panel-intro-field">
+                  <label htmlFor="intro-start-input">
+                    Início · {formatTime(Math.max(0, introStartSafe))}
+                  </label>
+                  <div className="panel-intro-input-row">
+                    <input
+                      id="intro-start-input"
+                      type="number"
+                      className="input panel-intro-input"
+                      min={0}
+                      max={599}
+                      step={1}
+                      value={introStart}
+                      onChange={(e) => {
+                        setIntroStart(Number(e.target.value));
+                        setIntroError(null);
+                      }}
+                      aria-label="Início da abertura em segundos"
+                      data-testid="intro-start-input"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={captureIntroStart}
+                      title="Usar a posição atual do vídeo como início da abertura"
+                      data-testid="intro-start-now"
+                    >
+                      Agora
+                    </button>
+                  </div>
+                </div>
+                <div className="panel-intro-field">
+                  <label htmlFor="intro-end-input">
+                    Fim · {formatTime(Math.max(0, introEndSafe))}
+                  </label>
+                  <div className="panel-intro-input-row">
+                    <input
+                      id="intro-end-input"
+                      type="number"
+                      className="input panel-intro-input"
+                      min={1}
+                      max={600}
+                      step={1}
+                      value={introEnd}
+                      onChange={(e) => {
+                        setIntroEnd(Number(e.target.value));
+                        setIntroError(null);
+                      }}
+                      aria-label="Fim da abertura em segundos"
+                      data-testid="intro-end-input"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={captureIntroEnd}
+                      title="Usar a posição atual do vídeo como fim da abertura"
+                      data-testid="intro-end-now"
+                    >
+                      Agora
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {introError && (
+                <p className="panel-intro-error" role="alert" data-testid="intro-range-error">
+                  {introError}
+                </p>
+              )}
+              <div className="panel-intro-actions">
                 <button
                   type="button"
                   className="btn btn-glass btn-sm"
-                  onClick={() => onSetIntroOverride(introInputSafe)}
-                  data-testid="intro-override-save"
+                  onClick={saveIntro}
+                  data-testid="intro-range-save"
                 >
-                  Salvar
+                  Salvar abertura
                 </button>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  onClick={() => onSetIntroOverride(null)}
-                  disabled={introOverride === null}
-                  data-testid="intro-override-clear"
+                  onClick={() => onSetIntro(null)}
+                  disabled={!introRange}
+                  data-testid="intro-range-clear"
                 >
-                  Padrão global
+                  Remover
                 </button>
               </div>
-              <p className="panel-hint" data-testid="intro-override-summary">
-                {introOverride === null
-                  ? `Usando o padrão global: ${formatTime(effectiveIntro)} (${effectiveIntro}s).`
-                  : `Personalizado para este anime: ${formatTime(effectiveIntro)} (${effectiveIntro}s).`}
+              <p className="panel-hint" data-testid="intro-range-summary">
+                {introRange
+                  ? `Abertura configurada: ${formatIntroRange(introRange)} (${introLength(introRange)}s). O botão “Pular abertura” aparece só dentro desse intervalo e leva direto ao fim.`
+                  : 'Nenhuma abertura configurada para este anime. Informe início e fim em segundos ou capture a posição atual do vídeo.'}
+              </p>
+            </div>
+
+            <div className="panel-group" data-testid="external-player-group">
+              <h4>
+                <MonitorPlay size={15} /> Player externo
+              </h4>
+              <p className="panel-hint" data-testid="external-players-status">
+                {externalLoading
+                  ? 'Procurando VLC e MPV...'
+                  : externalPlayers.length === 0
+                    ? 'Não foi possível verificar os players instalados.'
+                    : externalPlayers
+                        .map((p) => `${p.name}: ${p.available ? 'disponível' : 'não encontrado'}`)
+                        .join(' · ')}
+              </p>
+              <button
+                type="button"
+                className="btn btn-glass panel-wide-btn"
+                onClick={() => void openExternal()}
+                disabled={externalBusy || externalLoading}
+                data-testid="external-player-btn"
+              >
+                {externalBusy ? <Spinner size={15} /> : <MonitorPlay size={16} />}
+                {externalBusy ? 'Abrindo...' : 'Abrir em player externo (VLC/MPV)'}
+              </button>
+              <p className="panel-hint">
+                Usa o arquivo baixado quando o episódio está disponível offline; caso contrário, abre o stream na qualidade
+                escolhida nas Configurações.
               </p>
             </div>
 

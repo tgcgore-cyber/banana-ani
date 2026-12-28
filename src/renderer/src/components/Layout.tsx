@@ -55,12 +55,14 @@ interface NavItem {
   icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
   end?: boolean;
   badge?: number;
+  testId?: string;
 }
 
 function Sidebar() {
-  const { settings, toggleSidebar, profile, favorites, updates, logout, showToast } = useApp();
+  const { settings, toggleSidebar, profile, favorites, updates, downloads, logout, showToast } = useApp();
   const navigate = useNavigate();
   const collapsed = settings.sidebarCollapsed;
+  const activeDownloads = downloads.filter((d) => d.status === 'queued' || d.status === 'downloading' || d.status === 'processing').length;
   const mainNav: NavItem[] = [
     { to: '/', label: 'Início', icon: House, end: true },
     { to: '/catalogo', label: 'Catálogo', icon: Clapperboard },
@@ -70,6 +72,7 @@ function Sidebar() {
   const libNav: NavItem[] = [
     { to: '/favoritos', label: 'Favoritos', icon: Heart, badge: favorites.length },
     { to: '/historico', label: 'Histórico', icon: History },
+    { to: '/downloads', label: 'Downloads', icon: Download, badge: activeDownloads || undefined, testId: 'nav-downloads' },
   ];
   const accountNav: NavItem[] = [
     { to: '/perfil', label: 'Perfil', icon: UserRound },
@@ -79,7 +82,7 @@ function Sidebar() {
   const renderItem = (item: NavItem) => {
     const Icon = item.icon;
     return (
-      <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-item ${isActive ? 'is-active' : ''}`} title={collapsed ? item.label : undefined}>
+      <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-item ${isActive ? 'is-active' : ''}`} title={collapsed ? item.label : undefined} data-testid={item.testId}>
         <span className="nav-icon">
           <Icon size={19} strokeWidth={2} />
         </span>
@@ -92,6 +95,11 @@ function Sidebar() {
 
   const handleLogout = async () => {
     await logout();
+    try {
+      window.localStorage.removeItem('bananaani:lastScreen:v1');
+    } catch {
+      /* ignore */
+    }
     showToast('Você saiu da conta.', 'info');
     navigate('/login', { replace: true });
   };
@@ -179,8 +187,15 @@ function Topbar() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.ctrlKey || e.altKey || e.metaKey) return;
       if (document.body.dataset.recordingShortcut === '1') return;
+      // Ctrl+K (ou Cmd+K) abre/foca a busca global de qualquer tela.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK') {
+        e.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+        return;
+      }
+      if (e.key !== '/' || e.ctrlKey || e.altKey || e.metaKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       e.preventDefault();

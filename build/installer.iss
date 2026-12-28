@@ -4,7 +4,7 @@
 
 #define MyAppName "Banana Ani"
 #define MyAppId "com.bananaani.pc"
-#define MyAppVersion "1.4.5"
+#define MyAppVersion "1.5.0"
 #define MyAppPublisher "Banana Ani"
 #define MyAppURL "https://tomatoanimes.com"
 #define MyAppExeName "BananaAni.exe"

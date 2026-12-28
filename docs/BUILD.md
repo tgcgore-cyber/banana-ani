@@ -1,4 +1,4 @@
-# Build, empacotamento e distribuição — Banana Ani 1.4.5
+# Build, empacotamento e distribuição — Banana Ani 1.5.0
 
 Este guia cobre como gerar, testar e publicar o Banana Ani no Windows. Todos os artefatos de build (`out/`, `release/`, `dist/`, `node_modules/`) ficam fora do repositório público pelo `.gitignore`.
 
@@ -40,7 +40,7 @@ npm run icons
 - `build/icon.png` (512 px) e `build/icon-512.png` (512 px);
 - `resources/icon.png` (256 px, embutido como `resources/icon.png` no pacote) e `resources/icon-64.png` (64 px).
 
-Os ícones já estão versionados; rode o comando apenas se alterar o SVG.
+Os ícones já estão versionados; rode o comando apenas se alterar o SVG. Em desenvolvimento no Windows, a janela, a bandeja e o mini player usam `build/icon.ico` (`windowIconPath`) e o AUMID `com.bananaani.pc.dev` para não herdarem o ícone do Electron; no pacote valem o ícone embutido no `BananaAni.exe` e o AUMID `com.bananaani.pc`. As notificações usam `resources/icon.png`.
 
 ## 4. Configuração de build
 
@@ -71,7 +71,7 @@ No momento do build, duas variáveis são embutidas no processo principal via `d
 | `BANANAANI_UPDATE_URL` | `__BANANAANI_BUILD_UPDATE_URL__` | vazio |
 | `BANANAANI_INSTALLER_APP_ID` | `__BANANAANI_BUILD_INSTALLER_APP_ID__` | `com.bananaani.pc` |
 
-- `BANANAANI_UPDATE_URL` define a URL do manifesto de atualizações embutida no build. O `AppService` só usa esse valor quando `app.isPackaged` é verdadeiro; em desenvolvimento e nos testes E2E/QA valem `BANANAANI_UPDATE_URL` do ambiente ou `settings.updateServerUrl`. O build 1.4.5 foi gerado com `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`.
+- `BANANAANI_UPDATE_URL` define a URL do manifesto de atualizações embutida no build. O `AppService` só usa esse valor quando `app.isPackaged` é verdadeiro; em desenvolvimento e nos testes E2E/QA valem `BANANAANI_UPDATE_URL` do ambiente ou `settings.updateServerUrl`. O build 1.5.0 foi gerado com `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`.
 - `BANANAANI_INSTALLER_APP_ID` permite gerar builds de QA com outro AppId de marcador (por exemplo, para testar autoatualização em sandbox sem tocar na instalação real). O valor padrão é `com.bananaani.pc`.
 
 Variáveis de ambiente lidas em tempo de execução (úteis em QA/testes; não são gravadas no build):
@@ -90,18 +90,18 @@ Variáveis de ambiente lidas em tempo de execução (úteis em QA/testes; não s
 
 > **Cuidado com artefatos legados:** em workspaces que preservam builds antigos, `release/win-unpacked/` pode conter outro aplicativo. Nunca sobrescreva pastas ou executáveis existentes. Gere sempre em uma saída temporária e copie para uma pasta com o nome/versão novos.
 
-Fluxo seguro usado na 1.4.5:
+Fluxo seguro usado na 1.5.0:
 
 ```powershell
 $env:BANANAANI_UPDATE_URL = 'https://tgcgore-cyber.github.io/banana-ani-updates/latest.json'
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
-$dist = Join-Path $env:TEMP 'opencode\banana-ani-dist-1.4.5'
+$dist = Join-Path $env:TEMP 'opencode\banana-ani-dist-1.5.0'
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 
 npm run package -- "--config.directories.output=$dist"
 # Resultado: $dist\win-unpacked\BananaAni.exe + runtime + resources\
 
-$target = 'release\win-unpacked-BananaAni-1.4.5'
+$target = 'release\win-unpacked-BananaAni-1.5.0'
 if (Test-Path -LiteralPath $target) { throw "Destino ja existe: $target" }
 Copy-Item -LiteralPath (Join-Path $dist 'win-unpacked') -Destination $target -Recurse
 Remove-Item Env:BANANAANI_UPDATE_URL, Env:CSC_IDENTITY_AUTO_DISCOVERY
@@ -109,17 +109,17 @@ Remove-Item Env:BANANAANI_UPDATE_URL, Env:CSC_IDENTITY_AUTO_DISCOVERY
 
 Observações:
 
-- `CSC_IDENTITY_AUTO_DISCOVERY=false` evita que o electron-builder use algum certificado instalado na máquina. O build 1.4.5 é **sem assinatura** (veja a seção 9).
+- `CSC_IDENTITY_AUTO_DISCOVERY=false` evita que o electron-builder use algum certificado instalado na máquina. O build 1.5.0 é **sem assinatura** (veja a seção 9).
 - `--config.directories.output=...` é repassado ao electron-builder pelo `npm run package --`; o `electron-vite build` continua usando `out/`.
-- A pasta final contém 20 arquivos (329.106.517 bytes), incluindo `BananaAni.exe`, `resources/app.asar`, `resources/icon.png`, locales `pt-BR`/`en-US` e o runtime Electron/Chromium.
+- A pasta final contém 20 arquivos (329.313.464 bytes), incluindo `BananaAni.exe`, `resources/app.asar`, `resources/icon.png`, locales `pt-BR`/`en-US` e o runtime Electron/Chromium.
 - `npm run package` sem override só deve ser usado em um clone limpo, onde `release/win-unpacked` ainda não existe ou pertence ao próprio Banana Ani.
 
-Metadados do executável 1.4.5 (`(Get-Item release\win-unpacked-BananaAni-1.4.5\BananaAni.exe).VersionInfo`):
+Metadados do executável 1.5.0 (`(Get-Item release\win-unpacked-BananaAni-1.5.0\BananaAni.exe).VersionInfo`):
 
 - `FileDescription`: `Banana Ani`
 - `ProductName`: `Banana Ani`
-- `FileVersion`: `1.4.5`
-- `ProductVersion`: `1.4.5.0`
+- `FileVersion`: `1.5.0`
+- `ProductVersion`: `1.5.0.0`
 - `CompanyName`: `Banana Ani`
 
 ## 6. Instalador (Inno Setup 6)
@@ -128,13 +128,13 @@ Metadados do executável 1.4.5 (`(Get-Item release\win-unpacked-BananaAni-1.4.5\
 
 Para usar outra pasta descompactada e/ou outra pasta de saída, defina `BANANAANI_UNPACKED_DIR` e `BANANAANI_OUTPUT_DIR`. Quando os caminhos diferem do padrão, o script gera um `build/installer.build-<pid>.iss` temporário com `Source` e `OutputDir` substituídos, compila e apaga o temporário.
 
-Compilação da 1.4.5 (a partir de `release/win-unpacked-BananaAni-1.4.5`):
+Compilação da 1.5.0 (a partir de `release/win-unpacked-BananaAni-1.5.0`):
 
 ```powershell
-$env:BANANAANI_UNPACKED_DIR = 'release\win-unpacked-BananaAni-1.4.5'
+$env:BANANAANI_UNPACKED_DIR = 'release\win-unpacked-BananaAni-1.5.0'
 $env:BANANAANI_OUTPUT_DIR = 'release'
 npm run installer
-# Resultado: release\BananaAni-Setup-1.4.5.exe (109.742.185 bytes)
+# Resultado: release\BananaAni-Setup-1.5.0.exe (109.771.306 bytes)
 Remove-Item Env:BANANAANI_UNPACKED_DIR, Env:BANANAANI_OUTPUT_DIR
 ```
 
@@ -142,21 +142,21 @@ Remove-Item Env:BANANAANI_UNPACKED_DIR, Env:BANANAANI_OUTPUT_DIR
 
 | Item | Comportamento |
 | --- | --- |
-| Nome / AppId | `Banana Ani`, AppId `com.bananaani.pc`, versão `1.4.5` (constantes no topo do `.iss`; atualize junto com `package.json` a cada versão) |
+| Nome / AppId | `Banana Ani`, AppId `com.bananaani.pc`, versão `1.5.0` (constantes no topo do `.iss`; atualize junto com `package.json` a cada versão) |
 | Idioma | Português do Brasil (`BrazilianPortuguese.isl`), assistente moderno |
 | Instalação | `PrivilegesRequired=lowest` (por usuário, sem administrador); `DefaultDirName={autopf}\Banana Ani` → `%LOCALAPPDATA%\Programs\Banana Ani` |
 | Atalhos | Menu Iniciar (`Banana Ani.lnk`) e Área de Trabalho (tarefa `desktopicon`, marcável) |
 | Atualização sobre versão anterior | `UsePreviousAppDir=yes`, `UsePreviousTasks=yes`, `CloseApplications=yes`, `RestartApplications=no` |
 | Arquitetura / SO | x64 compatível, Windows 10+ |
-| Marcador | `{app}\bananaani-install.json` com `{"appId":"com.bananaani.pc","version":"1.4.5"}` no pós-instalação; é o que habilita a autoatualização real |
+| Marcador | `{app}\bananaani-install.json` com `{"appId":"com.bananaani.pc","version":"1.5.0"}` no pós-instalação; é o que habilita a autoatualização real |
 | Relançar após atualização silenciosa | `[Run]` com `Check: ShouldRelaunchAfterUpdate` executa `{app}\BananaAni.exe` somente quando o instalador recebe `/RELAUNCH=1` |
 | Desinstalação | `unins000.exe`; remove programa, atalhos, marcador e registro de desinstalação; **preserva** `%APPDATA%\Banana Ani` |
-| Metadados | ProductName `Banana Ani`, FileVersion `1.4.5.0`, ProductVersion `1.4.5`, CompanyName `Banana Ani` |
+| Metadados | ProductName `Banana Ani`, FileVersion `1.5.0.0`, ProductVersion `1.5.0`, CompanyName `Banana Ani` |
 
 Execução silenciosa manual (por exemplo, em instalação automatizada):
 
 ```powershell
-.\BananaAni-Setup-1.4.5.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+.\BananaAni-Setup-1.5.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
 Autoatualização (comando gerado pelo `UpdateManager`):
@@ -167,25 +167,27 @@ BananaAni-Setup-<versão>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCLOSEA
 
 `/NOCLOSEAPPLICATIONS` evita que o Restart Manager do Windows tente fechar o Electron multiprocesso durante a instalação silenciosa; o próprio app encerra depois que o instalador confirma o início. A desinstalação está documentada na seção 8.
 
-## 7. Artefatos gerados da 1.4.5
+## 7. Artefatos gerados da 1.5.0
 
 | Arquivo | Tamanho | SHA-256 |
 | --- | --- | --- |
-| `release/BananaAni-Setup-1.4.5.exe` | `109.742.185` bytes (104,7 MiB) | `BEE3B0C8B1357BD25147EC98FE1DA890543394A8EA80E21ED76924B908B53379` |
-| `release/win-unpacked-BananaAni-1.4.5/BananaAni.exe` | `251.258.368` bytes | `20B3D41CF98FD04E2AEAADC61F0AF842D113AFB1B48A17DBDC191A8413752982` |
-| `release/win-unpacked-BananaAni-1.4.5/resources/app.asar` | `3.643.794` bytes | `AFA76335E373F1B2682839389828EE76F519C6DB7F8155EA41A50C9F24547F09` |
-| `release/win-unpacked-BananaAni-1.4.5/resources/icon.png` | `38.089` bytes | `00DFA6F81949FAAE5FA091A24C9FB98D1B95332E212CC99D641EE498FAF52E7C` |
-| `release/win-unpacked-BananaAni-1.4.5/` (pacote) | 20 arquivos, `329.106.517` bytes | — (confira os arquivos individuais acima) |
+| `release/BananaAni-Setup-1.5.0.exe` | `109.771.306` bytes (104,7 MiB) | `BDD3773D8D8F71356E787BBC76EE10125D9611CD0A0CD479EBC2FE80E787D310` |
+| `release/win-unpacked-BananaAni-1.5.0/BananaAni.exe` | `251.258.368` bytes | `C0C1B5151D53F158B36207C0A175CEF5682422C1E561CFB4975995AE6D394BDF` |
+| `release/win-unpacked-BananaAni-1.5.0/resources/app.asar` | `3.850.741` bytes | `0B43FBD2B763C0C0FDAB2681A9D86D5E03C8DB307A99886D52E649CBDD89FD11` |
+| `release/win-unpacked-BananaAni-1.5.0/resources/icon.png` | `38.089` bytes | `00DFA6F81949FAAE5FA091A24C9FB98D1B95332E212CC99D641EE498FAF52E7C` |
+| `release/win-unpacked-BananaAni-1.5.0/` (pacote) | 20 arquivos, `329.313.464` bytes | — (confira os arquivos individuais acima) |
+
+Os artefatos da versão 1.4.5 (`release/BananaAni-Setup-1.4.5.exe`, `release/win-unpacked-BananaAni-1.4.5/` e a release `v1.4.5`) foram preservados sem alteração.
 
 O `app.asar` contém o build de `out/` (main com `banana-ani.db`, URL do manifesto público e `appId` embutidos; preload com `window.bananaAni`; renderer React). O pacote novo não contém referências aos identificadores legados de banco ou bridge.
 
 ### Conferir hashes
 
 ```powershell
-Get-FileHash release\BananaAni-Setup-1.4.5.exe -Algorithm SHA256
-Get-FileHash release\win-unpacked-BananaAni-1.4.5\BananaAni.exe -Algorithm SHA256
-Get-FileHash release\win-unpacked-BananaAni-1.4.5\resources\app.asar -Algorithm SHA256
-(Get-Item release\win-unpacked-BananaAni-1.4.5\BananaAni.exe).VersionInfo | Format-List
+Get-FileHash release\BananaAni-Setup-1.5.0.exe -Algorithm SHA256
+Get-FileHash release\win-unpacked-BananaAni-1.5.0\BananaAni.exe -Algorithm SHA256
+Get-FileHash release\win-unpacked-BananaAni-1.5.0\resources\app.asar -Algorithm SHA256
+(Get-Item release\win-unpacked-BananaAni-1.5.0\BananaAni.exe).VersionInfo | Format-List
 ```
 
 O pacote/instalador gerado serve de referência local e para o smoke test (`npm run test:installed`). A distribuição pública é feita preferencialmente pelo GitHub Releases (`release/` não é versionado).
@@ -194,7 +196,7 @@ O pacote/instalador gerado serve de referência local e para o smoke test (`npm 
 
 ### Instalação limpa
 
-1. Execute `BananaAni-Setup-1.4.5.exe` (usuário comum; UAC não é necessário).
+1. Execute `BananaAni-Setup-1.5.0.exe` (usuário comum; UAC não é necessário).
 2. O app fica em `%LOCALAPPDATA%\Programs\Banana Ani\BananaAni.exe`; os dados ficam em `%APPDATA%\Banana Ani`.
 3. Para validar sem tocar nos dados reais, use `BANANAANI_USER_DATA` apontando para uma pasta temporária; o `scripts/smoke-installed.mjs` faz isso automaticamente.
 
@@ -204,7 +206,7 @@ O Banana Ani não lê automaticamente a pasta antiga. O roteiro completo (fechar
 
 - `%APPDATA%\Tomato PC\tomato.db` → `%APPDATA%\Banana Ani\banana-ani.db` (e `-wal`/`-shm` → `banana-ani.db-wal`/`banana-ani.db-shm`, se existirem). Em instalações novas da 1.3.0, a origem pode ser `%APPDATA%\TomaPC`.
 - Copiar também `Preferences`; `manga-pages` é opcional. O `session.json` antigo não restaura o login no app novo (o token criptografado não pôde ser descriptografado após a troca de identidade; o arquivo original fica preservado na pasta antiga), e as chaves antigas de `Local Storage` normalmente não são reaproveitadas porque a interface usa origem local com porta aleatória — refaça o login e reajuste preferências do leitor se necessário.
-- O banco tem 15 tabelas; `settings` é um JSON com 18 chaves. A normalização da 1.4.5 troca `accent: "tomato"` por `banana`; o `localStorage` só migra as chaves antigas se elas estiverem presentes na mesma origem.
+- O banco tem 16 tabelas (as novas, incluindo `downloads`, são criadas automaticamente; `history.completed` e `anime_intro` em formato de intervalo `{ start, end }` são migrados na abertura); `settings` é um JSON com 25 chaves (o legado `introDuration` é descartado). A normalização troca `accent: "tomato"` por `banana`; o `localStorage` só migra as chaves antigas se elas estiverem presentes na mesma origem.
 - Se `updateServerUrl` estiver preenchido com um manifesto antigo, limpe-o ou troque por `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`; o campo tem prioridade sobre a URL embutida no build. Na migração real, `updateServerUrl` foi limpo e `accent` ajustado para `banana` antes de abrir o app.
 
 ### Desinstalação
@@ -220,16 +222,16 @@ O desinstalador remove `BananaAni.exe`, runtime, atalhos, marcador e registro de
 
 ### Manifesto e resolução do servidor
 
-O manifesto `latest.json` tem os campos `version` (obrigatório), `url` (opcional para aviso, obrigatório para autoatualização), `sha256` (64 hex), `size`, `notes` (até 2000 caracteres) e `publishedAt` (adicionado pelos publicadores). Exemplo de manifesto publicado pela 1.4.5:
+O manifesto `latest.json` tem os campos `version` (obrigatório), `url` (opcional para aviso, obrigatório para autoatualização), `sha256` (64 hex), `size`, `notes` (até 2000 caracteres) e `publishedAt` (adicionado pelos publicadores). Exemplo de manifesto publicado pela 1.5.0:
 
 ```json
 {
-  "version": "1.4.5",
-  "url": "https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.4.5/BananaAni-Setup-1.4.5.exe",
-  "sha256": "bee3b0c8b1357bd25147ec98fe1da890543394a8ea80e21ed76924b908b53379",
-  "size": 109742185,
-  "notes": "Rebrand Banana Ani 1.4.5...",
-  "publishedAt": "<ISO-8601 gerado pelo publicador>"
+  "version": "1.5.0",
+  "url": "https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.0/BananaAni-Setup-1.5.0.exe",
+  "sha256": "bdd3773d8d8f71356e787bbc76ee10125d9611cd0a0cd479ebc2fe80e787d310",
+  "size": 109771306,
+  "notes": "Banana Ani 1.5.0 — lote de melhorias funcionais e correções de integração com o Windows....",
+  "publishedAt": "2026-12-28T12:49:36.960Z"
 }
 ```
 
@@ -250,19 +252,21 @@ Sem nenhuma delas, o status é `not-configured` e nenhum banner aparece.
 
 ### Publicar no GitHub Pages + Releases (padrão)
 
-URLs públicas da 1.4.5 no repositório `tgcgore-cyber/banana-ani-updates`:
+URLs públicas da 1.5.0 no repositório `tgcgore-cyber/banana-ani-updates`:
 
 | Item | URL |
 | --- | --- |
 | Manifesto | `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` |
 | Página | `https://tgcgore-cyber.github.io/banana-ani-updates/` |
-| Release | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5` |
-| Instalador | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.4.5/BananaAni-Setup-1.4.5.exe` |
+| Release | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.0` |
+| Instalador | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.0/BananaAni-Setup-1.5.0.exe` |
+
+A release `v1.4.5` e seus três assets permanecem publicados sem alteração.
 
 Pré-requisito: `gh auth status` autenticado com escrita no repositório (token fica no keyring do `gh`, nunca no projeto). O repositório precisa ser público para Pages e download anônimo. O destino padrão é `tgcgore-cyber/banana-ani-updates` e pode ser trocado por `--repo owner/repo` ou `BANANAANI_GITHUB_REPO`.
 
 ```powershell
-npm run update-publish-github -- "release\BananaAni-Setup-1.4.5.exe" --version 1.4.5 --notes "Novidades da versão..."
+npm run update-publish-github -- "release\BananaAni-Setup-1.5.0.exe" --version 1.5.0 --notes-file notas.txt
 # ou: npm run update-publish-github -- "release\BananaAni-Setup-<versão>.exe" --version <versão> --notes-file notas.txt
 ```
 
@@ -284,7 +288,7 @@ O servidor em Node puro (`server/update-server.mjs`) continua disponível para l
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File server\install-server.ps1
-node server\publish.mjs "release\BananaAni-Setup-1.4.5.exe" --version 1.4.5 --notes "..."
+node server\publish.mjs "release\BananaAni-Setup-1.5.0.exe" --version 1.5.0 --notes "..."
 # remover do logon (preserva server\data): ...\uninstall-server.ps1
 ```
 
@@ -292,9 +296,9 @@ Endpoints, flags e variáveis `BANANAANI_UPDATE_*`/`BANANAANI_PUBLIC_BASE_URL` e
 
 ## 10. Assinatura de código
 
-O build 1.4.5 **não tem assinatura Authenticode**. O Windows SmartScreen pode avisar na primeira execução; o usuário deve conferir o SHA-256 publicado no README, na página de atualizações, no `latest.json` e no `SHA256SUMS.txt` da release (“Mais informações” → “Executar assim mesmo” apenas após conferir). A página pública e o README trazem o passo a passo desse aviso.
+O build 1.5.0 **não tem assinatura Authenticode**. O Windows SmartScreen pode avisar na primeira execução; o usuário deve conferir o SHA-256 publicado no README, na página de atualizações, no `latest.json` e no `SHA256SUMS.txt` da release (“Mais informações” → “Executar assim mesmo” apenas após conferir). A página pública e o README trazem o passo a passo desse aviso.
 
-Sem assinatura, a verificação de integridade e origem é reforçada por: hashes SHA-256 publicados em múltiplos lugares; arquivo `SHA256SUMS.txt` na release; build em CI a partir do código público; e atestação de proveniência do GitHub (`gh attestation verify`) para o instalador gerado pelo workflow de CI. A atestação comprova que o arquivo foi produzido por aquele workflow/commit no GitHub, mas **não substitui a assinatura Authenticode** e não é emitida para o instalador 1.4.5 publicado (gerado localmente).
+Sem assinatura, a verificação de integridade e origem é reforçada por: hashes SHA-256 publicados em múltiplos lugares; arquivo `SHA256SUMS.txt` na release; build em CI a partir do código público; e atestação de proveniência do GitHub (`gh attestation verify`) para o instalador gerado pelo workflow de CI. A atestação comprova que o arquivo foi produzido por aquele workflow/commit no GitHub, mas **não substitui a assinatura Authenticode** e não é emitida para o instalador 1.5.0 publicado (gerado localmente).
 
 A candidatura no **SignPath Foundation** foi analisada e **não aprovada** em dezembro de 2026 (o programa exige mais visibilidade/adoção pública). O projeto **não tem certificado de assinatura de código**. O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) continua gerando o instalador em CI **sem assinatura** como artifact; não anuncie builds como assinados enquanto um certificado não for obtido. Requisitos, motivo da recusa e opções estão em [`SIGNPATH.md`](SIGNPATH.md). Não anuncie builds como assinados antes de `Get-AuthenticodeSignature` retornar `Valid` com o certificado do provedor.
 
@@ -309,14 +313,14 @@ O workflow [`.github/workflows/build.yml`](../.github/workflows/build.yml) roda 
 5. gera a atestação de proveniência do GitHub (`actions/attest-build-provenance`) para `release/BananaAni-Setup-*.exe`;
 6. anexa o artifact `banana-ani-windows-installer` (retenção de 14 dias) com o instalador, `SHA256SUMS.txt` e `ci-build.json`.
 
-O build de CI é **sem assinatura Authenticode**; o SHA-256 gerado em CI identifica aquele artifact e não altera os hashes publicados da 1.4.5 (build local de referência). A atestação de proveniência vale para o artefato gerado pelo workflow (não para o instalador 1.4.5 local) e pode ser conferida com `gh`:
+O build de CI é **sem assinatura Authenticode**; o SHA-256 gerado em CI identifica aquele artifact e não altera os hashes publicados da 1.5.0 (build local de referência). A atestação de proveniência vale para o artefato gerado pelo workflow (não para o instalador 1.5.0 local) e pode ser conferida com `gh`:
 
 ```powershell
 gh workflow run build.yml
 gh run list --workflow build.yml --limit 1
 gh run watch <run-id>
 gh run download <run-id> -n banana-ani-windows-installer -D ci-artifact
-gh attestation verify "ci-artifact\BananaAni-Setup-1.4.5.exe" --repo tgcgore-cyber/banana-ani
+gh attestation verify "ci-artifact\BananaAni-Setup-1.5.0.exe" --repo tgcgore-cyber/banana-ani
 ```
 
 ## 12. Checklist de reconstrução a partir do zero
@@ -339,7 +343,7 @@ Depois, seguindo as seções 5–7:
 
 1. gerar o pacote em pasta temporária com `npm run package -- "--config.directories.output=$dist"` e copiar para `release/win-unpacked-BananaAni-<versão>` (sem sobrescrever legados);
 2. rodar `npm run installer` com `BANANAANI_UNPACKED_DIR`/`BANANAANI_OUTPUT_DIR`;
-3. rodar `npm run test:installed` (usa por padrão `release/win-unpacked-BananaAni-1.4.5/BananaAni.exe` ou o caminho passado como argumento);
+3. rodar `npm run test:installed` (usa por padrão `release/win-unpacked-BananaAni-1.5.0/BananaAni.exe` ou o caminho passado como argumento);
 4. conferir os hashes e metadados da seção 7;
 5. publicar com `npm run update-publish-github -- "release\BananaAni-Setup-<versão>.exe" --version <versão> --notes "..."`;
 6. validar as URLs públicas (`latest.json`, página, release e asset), conferir `HEAD`/tamanho e SHA-256 do asset;

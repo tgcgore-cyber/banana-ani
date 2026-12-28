@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoNextDelay: 5,
   resumePlayback: true,
   skipIntroEnabled: true,
-  introDuration: 90,
+  autoSkipIntro: false,
   defaultVolume: 0.8,
   defaultRate: 1,
   subtitleSize: 'medium',
@@ -44,6 +44,12 @@ export const DEFAULT_SETTINGS: Settings = {
   showContinueOnHome: true,
   autoUpdate: true,
   updateServerUrl: '',
+  minimizeToTray: false,
+  desktopNotifications: false,
+  rememberLastScreen: true,
+  autoBackup: true,
+  autoBackupFrequency: 'daily',
+  externalPlayer: 'auto',
 };
 
 export interface AccentDef {
@@ -68,7 +74,7 @@ export const ACCENTS: AccentDef[] = [
 ];
 
 export const APP_NAME = 'Banana Ani';
-export const APP_VERSION = '1.4.5';
+export const APP_VERSION = '1.5.0';
 export const APP_TAGLINE = 'animes e mangás no PC';
 export const APP_SITE = 'https://tomatoanimes.com';
 export const DEMO_LABEL = 'Modo demonstração';

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BookOpen,
+  Bookmark,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   Rows3,
   SkipForward,
+  SlidersHorizontal,
   Square,
   ZoomIn,
   ZoomOut,
@@ -23,18 +25,46 @@ import { useApp } from '../state/AppContext';
 import { Spinner } from '../components/ui';
 
 type ReaderMode = 'scroll' | 'single' | 'double';
+type ReaderFit = 'free' | 'width' | 'height';
+type ReaderFilter = 'none' | 'sepia' | 'grayscale' | 'high-contrast' | 'warm';
 
 interface ReaderPrefs {
   mode: ReaderMode;
   zoom: number;
   autoAdvance: boolean;
+  fit: ReaderFit;
+  rtl: boolean;
+  brightness: number;
+  filter: ReaderFilter;
+  webtoonGap: number;
 }
 
 const PREFS_KEY = 'bananaani:mangaReaderPrefs:v1';
 const LEGACY_PREFS_KEY = 'tomapc:mangaReaderPrefs:v1';
+const BOOKMARKS_KEY = 'bananaani:mangaBookmarks:v1';
+
+const READER_FILTERS: ReaderFilter[] = ['none', 'sepia', 'grayscale', 'high-contrast', 'warm'];
+
+/** Filtro CSS complementar; `contrast(1)` é neutro para manter a lista de filtros sempre válida. */
+const FILTER_CSS: Record<ReaderFilter, string> = {
+  none: 'contrast(1)',
+  sepia: 'sepia(0.75)',
+  grayscale: 'grayscale(1)',
+  'high-contrast': 'contrast(1.35)',
+  warm: 'sepia(0.25) saturate(1.15) hue-rotate(-8deg)',
+};
 
 function loadPrefs(): ReaderPrefs {
-  const defaults: ReaderPrefs = { mode: 'scroll', zoom: 100, autoAdvance: false };
+  const defaults: ReaderPrefs = {
+    mode: 'scroll',
+    zoom: 100,
+    autoAdvance: false,
+    fit: 'free',
+    rtl: false,
+    brightness: 100,
+    filter: 'none',
+    webtoonGap: 10,
+  };
   try {
     let raw = localStorage.getItem(PREFS_KEY);
     if (raw === null) {
@@ -51,9 +81,49 @@ function loadPrefs(): ReaderPrefs {
     const mode: ReaderMode = parsed?.mode === 'single' || parsed?.mode === 'double' || parsed?.mode === 'scroll' ? parsed.mode : 'scroll';
     const zoomRaw = Number(parsed?.zoom);
     const zoom = Number.isFinite(zoomRaw) ? Math.min(200, Math.max(60, Math.round(zoomRaw / 10) * 10)) : 100;
-    return { mode, zoom, autoAdvance: !!parsed?.autoAdvance };
+    const fit: ReaderFit = parsed?.fit === 'width' || parsed?.fit === 'height' ? parsed.fit : 'free';
+    const brightnessRaw = Number(parsed?.brightness);
+    const brightness = Number.isFinite(brightnessRaw) ? Math.min(150, Math.max(50, Math.round(brightnessRaw))) : 100;
+    const filter: ReaderFilter = READER_FILTERS.includes(parsed?.filter) ? parsed.filter : 'none';
+    const gapRaw = Number(parsed?.webtoonGap);
+    const webtoonGap = Number.isFinite(gapRaw) ? Math.min(48, Math.max(0, Math.round(gapRaw))) : 10;
+    return {
+      mode,
+      zoom,
+      autoAdvance: !!parsed?.autoAdvance,
+      fit,
+      rtl: !!parsed?.rtl,
+      brightness,
+      filter,
+      webtoonGap,
+    };
   } catch {
     return defaults;
+  }
+}
+
+function loadBookmarks(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(BOOKMARKS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const page = Number(value);
+      if (Number.isFinite(page) && page >= 0) out[key] = Math.floor(page);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveBookmarks(map: Record<string, number>): void {
+  try {
+    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(map));
+  } catch {
+    /* marcadores locais são opcionais */
   }
 }
 
@@ -138,6 +208,8 @@ export default function MangaReaderPage() {
   const [currentPage, setCurrentPage] = useState(0);
   const [isRead, setIsRead] = useState(false);
   const [readBusy, setReadBusy] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [bookmarks, setBookmarks] = useState<Record<string, number>>(() => loadBookmarks());
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
@@ -236,6 +308,11 @@ export default function MangaReaderPage() {
 
   const totalPages = data?.pages.length ?? 0;
   const lastPage = Math.max(0, totalPages - 1);
+  const bookmarkKey = `${data?.mangaId ?? mangaId}:${data?.chapter.id ?? chapterId}`;
+  const bookmarkedPage = bookmarks[bookmarkKey];
+  const hasBookmark =
+    typeof bookmarkedPage === 'number' && bookmarkedPage >= 0 && bookmarkedPage < totalPages;
+  const isBookmarkedCurrent = hasBookmark && bookmarkedPage === currentPage;
   const pageStep = prefs.mode === 'double' ? 2 : 1;
   const prefetchBucket = Math.floor(currentPage / 2);
   useEffect(() => {
@@ -359,6 +436,34 @@ export default function MangaReaderPage() {
     },
     [data, prefs.mode],
   );
+
+  const toggleBookmark = useCallback(() => {
+    if (!data || !data.pages.length) return;
+    const key = `${data.mangaId}:${data.chapter.id}`;
+    const safePage = Math.min(data.pages.length - 1, Math.max(0, currentPage));
+    setBookmarks((prev) => {
+      const next = { ...prev };
+      if (prev[key] === safePage) {
+        delete next[key];
+        showToast('Marcador removido deste capítulo.', 'info');
+      } else {
+        next[key] = safePage;
+        showToast(`Página ${safePage + 1} marcada como marcador.`, 'success');
+      }
+      saveBookmarks(next);
+      return next;
+    });
+  }, [currentPage, data, showToast]);
+
+  const jumpToBookmark = useCallback(() => {
+    if (!data || !data.pages.length) return;
+    const key = `${data.mangaId}:${data.chapter.id}`;
+    const saved = bookmarks[key];
+    if (typeof saved !== 'number') return;
+    const target = Math.min(data.pages.length - 1, Math.max(0, saved));
+    goPage(target);
+    showToast(`Marcador: página ${target + 1}.`, 'info');
+  }, [bookmarks, data, goPage, showToast]);
 
   const handleScroll = useCallback(() => {
     if (prefs.mode !== 'scroll' || !data) return;
@@ -487,7 +592,9 @@ export default function MangaReaderPage() {
   }, [currentPage, data, detailPath, goChapter, goPage, lastPage, mangaTitle, navigate, pageStep, prefs.mode]);
 
   const setMode = (mode: ReaderMode) => setPrefs((p) => ({ ...p, mode }));
-  const changeZoom = (delta: number) => setPrefs((p) => ({ ...p, zoom: Math.min(200, Math.max(60, p.zoom + delta)) }));
+  const updatePrefs = (patch: Partial<ReaderPrefs>) => setPrefs((p) => ({ ...p, ...patch }));
+  const changeZoom = (delta: number) =>
+    setPrefs((p) => ({ ...p, fit: 'free', zoom: Math.min(200, Math.max(60, p.zoom + delta)) }));
 
   const visibleIndexes = useMemo(() => {
     if (!data) return [] as number[];
@@ -735,13 +842,168 @@ export default function MangaReaderPage() {
                 {isRead ? <CheckCircle2 size={15} /> : <Check size={15} />}{' '}
                 <span>{isRead ? 'Lido' : 'Marcar como lido'}</span>
               </button>
+
+              <button
+                type="button"
+                className={`reader-tool-btn manga-reader-options-toggle ${optionsOpen ? 'is-active' : ''}`}
+                aria-expanded={optionsOpen}
+                aria-controls="manga-reader-options"
+                onClick={() => setOptionsOpen((v) => !v)}
+                title="Ajustes de leitura: encaixe, RTL, brilho, filtro, espaçamento e marcador"
+                data-testid="manga-reader-options-toggle"
+              >
+                <SlidersHorizontal size={15} /> <span>Opções</span>
+              </button>
             </div>
 
+            {optionsOpen && (
+              <div className="manga-reader-options" id="manga-reader-options" data-testid="manga-reader-options">
+                <div className="manga-reader-option-group">
+                  <span className="manga-reader-option-label">Ajuste da página</span>
+                  <div className="manga-reader-option-choices" role="group" aria-label="Ajuste da página">
+                    <button
+                      type="button"
+                      className={`reader-tool-btn ${prefs.fit === 'free' ? 'is-active' : ''}`}
+                      aria-pressed={prefs.fit === 'free'}
+                      onClick={() => updatePrefs({ fit: 'free' })}
+                      data-testid="manga-reader-fit-free"
+                    >
+                      Livre (zoom)
+                    </button>
+                    <button
+                      type="button"
+                      className={`reader-tool-btn ${prefs.fit === 'width' ? 'is-active' : ''}`}
+                      aria-pressed={prefs.fit === 'width'}
+                      onClick={() => updatePrefs({ fit: 'width' })}
+                      data-testid="manga-reader-fit-width"
+                    >
+                      Ajustar à largura
+                    </button>
+                    <button
+                      type="button"
+                      className={`reader-tool-btn ${prefs.fit === 'height' ? 'is-active' : ''}`}
+                      aria-pressed={prefs.fit === 'height'}
+                      onClick={() => updatePrefs({ fit: 'height' })}
+                      data-testid="manga-reader-fit-height"
+                    >
+                      Ajustar à altura
+                    </button>
+                  </div>
+                </div>
+
+                <div className="manga-reader-option-group">
+                  <span className="manga-reader-option-label">Sentido de leitura</span>
+                  <div className="manga-reader-option-choices">
+                    <button
+                      type="button"
+                      className={`reader-tool-btn ${prefs.rtl ? 'is-active' : ''}`}
+                      aria-pressed={prefs.rtl}
+                      onClick={() => updatePrefs({ rtl: !prefs.rtl })}
+                      title="Inverte a ordem das páginas no modo dupla (mangá japonês: direita para esquerda)"
+                      data-testid="manga-reader-rtl"
+                    >
+                      <Columns2 size={15} /> Direita para esquerda (RTL)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="manga-reader-option-group">
+                  <label className="manga-reader-option-label" htmlFor="manga-reader-brightness">
+                    Brilho <strong>{prefs.brightness}%</strong>
+                  </label>
+                  <input
+                    id="manga-reader-brightness"
+                    type="range"
+                    min={50}
+                    max={150}
+                    step={5}
+                    value={prefs.brightness}
+                    onChange={(e) => updatePrefs({ brightness: Number(e.target.value) })}
+                    data-testid="manga-reader-brightness"
+                  />
+                </div>
+
+                <div className="manga-reader-option-group">
+                  <label className="manga-reader-option-label" htmlFor="manga-reader-filter">
+                    Filtro de cor
+                  </label>
+                  <select
+                    id="manga-reader-filter"
+                    className="select"
+                    value={prefs.filter}
+                    onChange={(e) => updatePrefs({ filter: e.target.value as ReaderFilter })}
+                    data-testid="manga-reader-filter"
+                  >
+                    <option value="none">Sem filtro</option>
+                    <option value="sepia">Sépia</option>
+                    <option value="grayscale">Preto e branco</option>
+                    <option value="high-contrast">Alto contraste</option>
+                    <option value="warm">Quente (papel)</option>
+                  </select>
+                </div>
+
+                <div className="manga-reader-option-group">
+                  <label className="manga-reader-option-label" htmlFor="manga-reader-webtoon-gap">
+                    Espaçamento (webtoon) <strong>{prefs.webtoonGap}px</strong>
+                  </label>
+                  <input
+                    id="manga-reader-webtoon-gap"
+                    type="range"
+                    min={0}
+                    max={48}
+                    step={2}
+                    value={prefs.webtoonGap}
+                    onChange={(e) => updatePrefs({ webtoonGap: Number(e.target.value) })}
+                    data-testid="manga-reader-webtoon-gap"
+                  />
+                </div>
+
+                <div className="manga-reader-option-group manga-reader-bookmark-group">
+                  <span className="manga-reader-option-label">
+                    <Bookmark size={13} /> Marcador de página
+                  </span>
+                  <div className="manga-reader-option-choices">
+                    <button
+                      type="button"
+                      className={`reader-tool-btn ${isBookmarkedCurrent ? 'is-active' : ''}`}
+                      aria-pressed={isBookmarkedCurrent}
+                      onClick={toggleBookmark}
+                      disabled={!data || !data.pages.length}
+                      data-testid="manga-reader-bookmark-toggle"
+                    >
+                      <Bookmark size={14} /> {isBookmarkedCurrent ? 'Remover marcador' : 'Marcar página atual'}
+                    </button>
+                    <button
+                      type="button"
+                      className="reader-tool-btn"
+                      onClick={jumpToBookmark}
+                      disabled={!hasBookmark}
+                      data-testid="manga-reader-bookmark-jump"
+                    >
+                      Ir para o marcador
+                    </button>
+                  </div>
+                  <p className="manga-reader-bookmark-label" data-testid="manga-reader-bookmark-label">
+                    {hasBookmark
+                      ? `Marcador na página ${bookmarkedPage + 1}.`
+                      : 'Nenhum marcador neste capítulo.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div
-              className={`manga-reader-pages mode-${prefs.mode}`}
+              className={`manga-reader-pages mode-${prefs.mode} fit-${prefs.fit} ${prefs.rtl ? 'is-rtl' : ''}`}
               data-testid="manga-reader-pages"
               data-mode={prefs.mode}
-              style={{ ['--manga-zoom' as any]: prefs.zoom }}
+              data-fit={prefs.fit}
+              data-rtl={prefs.rtl ? 'true' : 'false'}
+              style={{
+                ['--manga-zoom' as any]: prefs.zoom,
+                ['--manga-brightness' as any]: `${prefs.brightness}%`,
+                ['--manga-extra-filter' as any]: FILTER_CSS[prefs.filter],
+                ['--manga-gap' as any]: `${prefs.webtoonGap}px`,
+              }}
             >
               {visibleIndexes.map((index) => (
                 <MangaPageImage

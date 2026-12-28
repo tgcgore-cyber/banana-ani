@@ -20,7 +20,7 @@ const { _electron: electron } = require('playwright-core');
 const { startMockApi } = await import(pathToFileURL(path.join(ROOT, 'tests', 'mockApi.mjs')).href);
 
 const args = process.argv.slice(2);
-const APP = path.resolve(args[0] || path.join(ROOT, 'release', 'win-unpacked-BananaAni-1.4.5', 'BananaAni.exe'));
+const APP = path.resolve(args[0] || path.join(ROOT, 'release', 'win-unpacked-BananaAni-1.5.0', 'BananaAni.exe'));
 const BASE = path.join(os.tmpdir(), 'opencode', 'installed-smoke');
 const FRESH1 = path.join(BASE, 'userdata-fresh');
 const FRESH2 = path.join(BASE, 'userdata-e2e');
@@ -118,6 +118,11 @@ try {
     return b && b.profile && b.profile.name === 'Testador' ? b : null;
   }, 20000);
   check('Pacote: sessão criptografada restaura login (tokenlogin via API)', !!boot2, boot2 && { mode: boot2.mode, name: boot2.profile && boot2.profile.name });
+  // O E2E termina em Configurações e o app restaura a última tela por padrão;
+  // depois da restauração, o smoke começa pela Home de forma explícita.
+  await until(() => b2.win.locator('a.nav-item[href="#/"]').count().then((n) => n > 0), 15000);
+  await sleep(500);
+  await b2.win.locator('a.nav-item[href="#/"]').first().click().catch(() => undefined);
   check('Pacote: home renderiza após login', !!(await until(() => b2.win.locator('[data-testid="home-page"]').count().then((n) => n === 1), 20000)));
   check('Pacote: destaque carregado do catálogo sincronizado', !!(await until(async () => (await b2.win.locator('.hero-title').textContent().catch(() => '')) === 'Aventura Estelar', 15000)));
   let continueShown = 0;

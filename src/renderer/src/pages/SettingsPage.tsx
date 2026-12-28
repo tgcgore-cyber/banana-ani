@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FolderOpen,
   Gauge,
+  HardDrive,
   Keyboard,
   MonitorUp,
   Palette,
@@ -22,7 +23,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { AccentId, Settings } from '@shared/types';
+import type { AccentId, BackupFileInfo, Settings, StorageCategoryId, StorageUsage } from '@shared/types';
 import {
   ACCENTS,
   DEFAULT_SHORTCUTS,
@@ -33,7 +34,7 @@ import {
   formatKeyCombo,
 } from '@shared/defaults';
 import { updateServerUrlError } from '@shared/version';
-import { formatOffset, formatSpeed, formatTime } from '../lib/format';
+import { formatDate, formatOffset, formatSpeed } from '../lib/format';
 import {
   formatBytes,
   isUpdateInstallFor,
@@ -46,7 +47,7 @@ import {
 } from '../lib/updates';
 import { api, errMsg } from '../api';
 import { useApp } from '../state/AppContext';
-import { ConfirmDialog, InfoPill, Switch } from '../components/ui';
+import { ConfirmDialog, InfoPill, Spinner, Switch } from '../components/ui';
 import { UpdateNotes } from '../components/UpdateNotes';
 
 function SettingRow({
@@ -92,6 +93,24 @@ const QUALITY_OPTIONS: { value: Settings['defaultQuality']; label: string }[] = 
 const RATE_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const NEXT_DELAYS = [3, 5, 8, 10];
 
+const STORAGE_ORDER: StorageCategoryId[] = ['catalog', 'covers', 'mangaPages', 'downloads', 'updates', 'other'];
+const STORAGE_LABEL: Record<StorageCategoryId, string> = {
+  catalog: 'Catálogo e banco de dados',
+  covers: 'Capas e cache',
+  mangaPages: 'Páginas de mangá',
+  downloads: 'Downloads offline',
+  updates: 'Atualizações',
+  other: 'Outros',
+};
+const STORAGE_DESC: Record<StorageCategoryId, string> = {
+  catalog: 'Índice do catálogo e respostas salvas. Histórico, favoritos e configurações são mantidos.',
+  covers: 'Capas, imagens e cache de navegação do Chromium.',
+  mangaPages: 'Páginas baixadas para leitura de mangás.',
+  downloads: 'Episódios baixados para assistir sem internet. Remove todos os downloads.',
+  updates: 'Instaladores temporários de atualizações do aplicativo.',
+  other: 'Backups, configurações e arquivos auxiliares. Não é apagado por aqui.',
+};
+
 export default function SettingsPage() {
   const {
     settings,
@@ -101,6 +120,7 @@ export default function SettingsPage() {
     setAutostart,
     clearCache,
     reloadAfterImport,
+    refreshDownloads,
     showToast,
     userDataPath,
     version,
@@ -121,9 +141,92 @@ export default function SettingsPage() {
   const [serverInput, setServerInput] = useState(settings.updateServerUrl);
   const [serverError, setServerError] = useState<string | null>(null);
   const [serverSaving, setServerSaving] = useState(false);
+  const [backups, setBackups] = useState<BackupFileInfo[]>([]);
+  const [createBackupBusy, setCreateBackupBusy] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState<BackupFileInfo | null>(null);
+  const [storage, setStorage] = useState<StorageUsage | null>(null);
+  const [storageLoading, setStorageLoading] = useState(false);
+  const [storageBusy, setStorageBusy] = useState<StorageCategoryId | null>(null);
+  const [clearTarget, setClearTarget] = useState<StorageCategoryId | null>(null);
   const serverInputRef = useRef<HTMLInputElement>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+
+  const loadBackups = useCallback(async () => {
+    try {
+      setBackups(await api().listBackups());
+    } catch {
+      /* lista de backups é opcional */
+    }
+  }, []);
+
+  const loadStorage = useCallback(async () => {
+    setStorageLoading(true);
+    try {
+      setStorage(await api().getStorageUsage());
+    } catch (err) {
+      showToast(errMsg(err, 'Não foi possível calcular o uso de armazenamento.'), 'error');
+    } finally {
+      setStorageLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    void loadBackups();
+    void loadStorage();
+  }, [loadBackups, loadStorage]);
+
+  const handleCreateBackup = async () => {
+    if (createBackupBusy) return;
+    setCreateBackupBusy(true);
+    try {
+      const info = await api().createBackupNow();
+      await loadBackups();
+      await loadStorage();
+      showToast(`Backup local criado: ${info.name}.`, 'success');
+    } catch (err) {
+      showToast(errMsg(err, 'Não foi possível criar o backup local.'), 'error');
+    } finally {
+      setCreateBackupBusy(false);
+    }
+  };
+
+  const handleRestoreBackup = async () => {
+    const target = restoreTarget;
+    if (!target) return;
+    setRestoreTarget(null);
+    try {
+      const res = await api().importBackup(target.path);
+      if (res.canceled) return;
+      await reloadAfterImport();
+      await loadBackups();
+      await loadStorage();
+      showToast('Backup restaurado. Histórico, favoritos, progresso e configurações foram atualizados.', 'success');
+    } catch (err) {
+      showToast(
+        errMsg(err, 'Não foi possível restaurar o backup. Verifique se o arquivo ainda é um backup válido do Banana Ani.'),
+        'error',
+      );
+    }
+  };
+
+  const handleClearStorage = async () => {
+    const target = clearTarget;
+    if (!target) return;
+    setClearTarget(null);
+    setStorageBusy(target);
+    try {
+      const usage = await api().clearStorage(target);
+      setStorage(usage);
+      if (target === 'downloads') await refreshDownloads();
+      await loadBackups();
+      showToast(`${STORAGE_LABEL[target]} limpo.`, 'success');
+    } catch (err) {
+      showToast(errMsg(err, 'Não foi possível limpar este item.'), 'error');
+    } finally {
+      setStorageBusy(null);
+    }
+  };
 
   // Sincroniza o campo com o valor persistido (importação de backup, restaurar padrões etc.).
   useEffect(() => {
@@ -211,6 +314,7 @@ export default function SettingsPage() {
     setCacheBusy(true);
     try {
       await clearCache();
+      await loadStorage();
     } finally {
       setCacheBusy(false);
     }
@@ -264,6 +368,8 @@ export default function SettingsPage() {
         return;
       }
       await reloadAfterImport();
+      await loadBackups();
+      await loadStorage();
       showToast('Backup importado. Histórico, favoritos, progresso de leitura e configurações foram atualizados.', 'success');
     } catch (err) {
       showToast(
@@ -518,7 +624,7 @@ export default function SettingsPage() {
 
             <SettingRow
               label="Pular abertura"
-              description="Exibe o botão “Pular abertura” nos primeiros 5 minutos do episódio. Ele avança apenas a duração configurada e nunca encerra o episódio."
+              description="Exibe o botão “Pular abertura” somente durante a abertura configurada para cada anime. O início e o fim são definidos por anime no player (Ajustes › Abertura deste anime); não há duração global."
               testId="setting-skip-intro-row"
             >
               <Switch
@@ -529,27 +635,34 @@ export default function SettingsPage() {
             </SettingRow>
 
             <SettingRow
-              label="Duração da abertura"
-              description="Tempo que o botão “Pular abertura” avança ao ser clicado. Ajuste conforme a abertura de cada anime."
-              htmlFor="setting-intro-duration"
-              testId="setting-intro-duration-row"
+              label="Pular abertura automaticamente"
+              description="Ao chegar ao início da abertura configurada para o anime, pula direto para o fim do intervalo. Um aviso permite desfazer."
+              testId="setting-auto-skip-intro-row"
             >
-              <div className="range-control">
-                <input
-                  id="setting-intro-duration"
-                  type="range"
-                  min={5}
-                  max={300}
-                  step={5}
-                  value={settings.introDuration}
-                  onChange={(e) => void updateSettings({ introDuration: Number(e.target.value) })}
-                  aria-label="Duração da abertura em segundos"
-                  data-testid="setting-intro-duration"
-                />
-                <span className="range-value" data-testid="setting-intro-duration-value">
-                  {formatTime(settings.introDuration)}
-                </span>
-              </div>
+              <Switch
+                checked={settings.autoSkipIntro}
+                onChange={(v) => void updateSettings({ autoSkipIntro: v })}
+                label="Pular abertura automaticamente"
+              />
+            </SettingRow>
+
+            <SettingRow
+              label="Player externo padrão"
+              description="Player usado pelo botão “Abrir em player externo (VLC/MPV)” no player."
+              htmlFor="setting-external-player"
+              testId="setting-external-player-row"
+            >
+              <select
+                id="setting-external-player"
+                className="select"
+                value={settings.externalPlayer}
+                onChange={(e) => void updateSettings({ externalPlayer: e.target.value as Settings['externalPlayer'] })}
+                data-testid="setting-external-player"
+              >
+                <option value="auto">Automático (primeiro disponível)</option>
+                <option value="vlc">VLC media player</option>
+                <option value="mpv">MPV</option>
+              </select>
             </SettingRow>
           </div>
         </section>
@@ -736,6 +849,39 @@ export default function SettingsPage() {
             <InfoPill>Windows</InfoPill>
           </div>
           <div className="settings-rows">
+            <SettingRow
+              label="Minimizar para a bandeja"
+              description="Ao fechar ou minimizar a janela, o Banana Ani continua rodando na bandeja do sistema para monitorar capítulos novos e atualizações. Use o ícone na bandeja para reabrir ou sair."
+              testId="setting-minimize-to-tray-row"
+            >
+              <Switch
+                checked={settings.minimizeToTray}
+                onChange={(v) => void updateSettings({ minimizeToTray: v })}
+                label="Minimizar para a bandeja"
+              />
+            </SettingRow>
+            <SettingRow
+              label="Notificações do Windows"
+              description="Mostra notificações nativas para capítulos novos de mangás acompanhados e atualizações do aplicativo. Ficam desligadas por padrão, são silenciosas e só aparecem com o app em segundo plano; clicar abre a tela correspondente."
+              testId="setting-desktop-notifications-row"
+            >
+              <Switch
+                checked={settings.desktopNotifications}
+                onChange={(v) => void updateSettings({ desktopNotifications: v })}
+                label="Notificações do Windows"
+              />
+            </SettingRow>
+            <SettingRow
+              label="Lembrar última tela"
+              description="Ao reabrir o aplicativo, volta para a última tela visitada (exceto login e player)."
+              testId="setting-remember-last-screen-row"
+            >
+              <Switch
+                checked={settings.rememberLastScreen}
+                onChange={(v) => void updateSettings({ rememberLastScreen: v })}
+                label="Lembrar última tela"
+              />
+            </SettingRow>
             <SettingRow label="Iniciar com o Windows" description="Abre o Banana Ani automaticamente ao entrar no Windows." testId="setting-autostart-row">
               <Switch checked={autostart} onChange={(v) => void setAutostart(v)} label="Iniciar com o Windows" />
             </SettingRow>
@@ -774,6 +920,97 @@ export default function SettingsPage() {
               >
                 <Upload size={15} /> {backupBusy === 'import' ? 'Importando...' : 'Importar backup'}
               </button>
+            </div>
+
+            <div className="backup-auto" data-testid="backup-auto">
+              <h5>Backup automático local</h5>
+              <div className="settings-rows">
+                <SettingRow
+                  label="Backups automáticos locais"
+                  description="Gera backups periódicos na pasta de backups dentro da pasta de dados do aplicativo. Os 5 backups automáticos mais recentes são mantidos."
+                  testId="setting-auto-backup-row"
+                >
+                  <Switch
+                    checked={settings.autoBackup}
+                    onChange={(v) => void updateSettings({ autoBackup: v })}
+                    label="Backups automáticos locais"
+                  />
+                </SettingRow>
+                <SettingRow
+                  label="Frequência do backup automático"
+                  description="Diário gera um backup por dia; semanal, um por semana."
+                  htmlFor="setting-backup-frequency"
+                  testId="setting-backup-frequency-row"
+                >
+                  <select
+                    id="setting-backup-frequency"
+                    className="select"
+                    value={settings.autoBackupFrequency}
+                    onChange={(e) =>
+                      void updateSettings({ autoBackupFrequency: e.target.value as Settings['autoBackupFrequency'] })
+                    }
+                    disabled={!settings.autoBackup}
+                    data-testid="setting-backup-frequency"
+                  >
+                    <option value="daily">Diário</option>
+                    <option value="weekly">Semanal</option>
+                  </select>
+                </SettingRow>
+              </div>
+              <div className="settings-inline-actions">
+                <button
+                  type="button"
+                  className="btn btn-glass btn-sm"
+                  onClick={() => void handleCreateBackup()}
+                  disabled={createBackupBusy}
+                  data-testid="backup-create-btn"
+                >
+                  {createBackupBusy ? <Spinner size={14} /> : <Database size={15} />}{' '}
+                  {createBackupBusy ? 'Criando...' : 'Criar backup agora'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => void loadBackups()}
+                  data-testid="backup-refresh-btn"
+                >
+                  <RefreshCw size={14} /> Atualizar lista
+                </button>
+              </div>
+              {backups.length > 0 ? (
+                <ul className="backup-list" data-testid="backup-list">
+                  {backups.map((b, i) => (
+                    <li
+                      key={b.path}
+                      className="backup-item"
+                      data-testid={`backup-item-${i}`}
+                      data-auto={b.auto ? 'true' : 'false'}
+                    >
+                      <div className="backup-item-info">
+                        <span className={`backup-item-tag ${b.auto ? 'is-auto' : 'is-manual'}`}>
+                          {b.auto ? 'Automático' : 'Manual'}
+                        </span>
+                        <strong title={b.path}>{b.name}</strong>
+                        <small>
+                          {formatDate(b.modifiedAt)} · {formatBytes(b.size)}
+                        </small>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-glass btn-sm"
+                        onClick={() => setRestoreTarget(b)}
+                        data-testid={`backup-restore-${i}`}
+                      >
+                        <RotateCcw size={14} /> Restaurar
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="backup-empty" data-testid="backup-empty">
+                  Nenhum backup local ainda. Use “Criar backup agora” ou mantenha os backups automáticos ativados.
+                </p>
+              )}
             </div>
           </div>
           <div className="settings-subsection" data-testid="settings-update-section">
@@ -984,6 +1221,99 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        <section
+          className="panel-card settings-card settings-card-wide"
+          aria-labelledby="settings-storage"
+          data-testid="settings-storage-section"
+        >
+          <div className="panel-card-head">
+            <h3 id="settings-storage">
+              <HardDrive size={18} /> Armazenamento
+            </h3>
+            <div className="panel-card-head-actions">
+              {storage && <InfoPill>{formatBytes(storage.totalBytes)}</InfoPill>}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void loadStorage()}
+                disabled={storageLoading}
+                data-testid="storage-refresh"
+              >
+                <RefreshCw size={14} className={storageLoading ? 'spin' : ''} /> Atualizar
+              </button>
+            </div>
+          </div>
+          <p className="panel-card-text">
+            Veja quanto espaço cada categoria ocupa e limpe apenas o que precisar. Histórico, favoritos, configurações e
+            backups não são apagados ao limpar catálogo, capas ou páginas de mangá.
+          </p>
+          {storage ? (
+            <>
+              <div className="storage-summary" data-testid="storage-summary">
+                <span>
+                  <strong>{formatBytes(storage.totalBytes)}</strong> usados pelo aplicativo
+                </span>
+                {typeof storage.diskFreeBytes === 'number' && (
+                  <span data-testid="storage-disk-free">
+                    <strong>{formatBytes(storage.diskFreeBytes)}</strong> livres no disco
+                    {typeof storage.diskTotalBytes === 'number' ? ` de ${formatBytes(storage.diskTotalBytes)}` : ''}
+                  </span>
+                )}
+              </div>
+              <div className="storage-list" data-testid="storage-list">
+                {STORAGE_ORDER.map((id) => {
+                  const cat = storage.categories.find((c) => c.id === id);
+                  const bytes = cat?.bytes ?? 0;
+                  const canClear = id !== 'other';
+                  const items = typeof cat?.items === 'number' ? cat.items : 0;
+                  return (
+                    <div className="storage-row" key={id} data-testid={`storage-row-${id}`}>
+                      <div className="storage-row-text">
+                        <strong>{STORAGE_LABEL[id]}</strong>
+                        <small>
+                          {STORAGE_DESC[id]}
+                          {id !== 'catalog' && items > 0
+                            ? ` · ${items} ${items === 1 ? 'arquivo' : 'arquivos'}`
+                            : ''}
+                        </small>
+                      </div>
+                      <div className="storage-row-size" data-testid={`storage-size-${id}`}>
+                        {formatBytes(bytes)}
+                      </div>
+                      {canClear ? (
+                        <button
+                          type="button"
+                          className="btn btn-danger-ghost btn-sm"
+                          onClick={() => setClearTarget(id)}
+                          disabled={storageBusy !== null || bytes <= 0}
+                          data-testid={`storage-clear-${id}`}
+                        >
+                          {storageBusy === id ? <Spinner size={14} /> : <Trash2 size={14} />}
+                          {storageBusy === id ? 'Limpando...' : 'Limpar'}
+                        </button>
+                      ) : (
+                        <span
+                          className="storage-protected"
+                          title="Inclui backups, configurações e outros dados que não são apagados por aqui."
+                        >
+                          Protegido
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="panel-hint">
+                Pasta de dados: <code>{storage.dataPath}</code>
+              </p>
+            </>
+          ) : (
+            <div className="panel-loading" role="status">
+              <Spinner size={18} label={storageLoading ? 'Calculando uso de armazenamento...' : 'Uso indisponível.'} />
+            </div>
+          )}
+        </section>
+
         <section className="panel-card settings-card about-reset-card">
           <div className="panel-card-head">
             <h3>
@@ -1013,6 +1343,33 @@ export default function SettingsPage() {
         danger
         onCancel={() => setResetOpen(false)}
         onConfirm={handleReset}
+      />
+
+      <ConfirmDialog
+        open={restoreTarget !== null}
+        title="Restaurar este backup?"
+        description={
+          restoreTarget
+            ? `Os dados de ${restoreTarget.name} serão mesclados aos atuais (histórico, favoritos, progresso de leitura, preferências e configurações).`
+            : undefined
+        }
+        confirmLabel="Restaurar backup"
+        onCancel={() => setRestoreTarget(null)}
+        onConfirm={handleRestoreBackup}
+      />
+
+      <ConfirmDialog
+        open={clearTarget !== null}
+        title={clearTarget ? `Limpar ${STORAGE_LABEL[clearTarget]}?` : 'Limpar dados?'}
+        description={
+          clearTarget
+            ? `${STORAGE_DESC[clearTarget]} Esta ação não pode ser desfeita.`
+            : undefined
+        }
+        confirmLabel="Limpar"
+        danger
+        onCancel={() => setClearTarget(null)}
+        onConfirm={handleClearStorage}
       />
     </div>
   );

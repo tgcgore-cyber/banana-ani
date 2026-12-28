@@ -1,18 +1,25 @@
 import { app, BrowserWindow, clipboard, dialog, session, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
   AnimeCard,
   AnimeDetailResponse,
+  AnimeIntroRange,
   AppApi,
   AuthResult,
+  BackupFileInfo,
   BackupResult,
   Bootstrap,
   CatalogParams,
   CatalogResponse,
   Category,
   ContentPref,
+  DownloadItem,
+  DownloadRequest,
   EpisodesResponse,
+  ExternalPlayerId,
+  ExternalPlayerInfo,
   GenreInterest,
   HistoryEntry,
   HomeFeed,
@@ -31,20 +38,26 @@ import type {
   MangaSearchParams,
   MangaSearchResponse,
   MangaUpdateItem,
+  OpenExternalPlayerInput,
   Profile,
   ProgressInput,
   RegisterInput,
   SearchParams,
   SearchResponse,
   Settings,
+  StorageCategoryId,
+  StorageCategoryUsage,
+  StorageUsage,
   StreamInfo,
+  StreamQuality,
   UpdateCheckResult,
   UpdateInstallState,
   UpdatesFeed,
 } from '../shared/types';
 import { APP_VERSION, DEFAULT_SETTINGS } from '../shared/defaults';
 import { AppError } from '../shared/types';
-import { buildBackupPayload, validateBackupPayload } from '../shared/backup';
+import { buildBackupPayload, validateBackupPayload, type BackupPayload } from '../shared/backup';
+import { normalizeIntroRange } from '../shared/intro';
 import { mergeHistory } from '../shared/mergeHistory';
 import {
   autoUpdateUnavailableReason,
@@ -57,10 +70,18 @@ import {
   type UpdateServerConfig,
 } from '../shared/version';
 import { AuthStore } from './authStore';
-import { Db, foldText } from './db';
+import { Db, foldText, type StoredDownload } from './db';
+import {
+  DownloadManager,
+  downloadDirName,
+  downloadsRoot,
+  parseDownloadMeta,
+  toDownloadItem,
+  type DownloadMeta,
+} from './downloads';
 import { isInstalledCopy } from './installInfo';
 import { LiveProvider } from './liveProvider';
-import { clearMangaPageCache, prefetchMangaPages } from './mediaCache';
+import { clearMangaPageCache, prefetchMangaPages, type OfflineMediaLocation } from './mediaCache';
 import { dataDir } from './paths';
 import { makeLocalSubtitleTrack } from './subtitles';
 import { UpdateManager } from './updater';
@@ -73,6 +94,81 @@ declare const __BANANAANI_BUILD_INSTALLER_APP_ID__: string | undefined;
 /** Intervalo da manutenção do catálogo em segundo plano (o LiveProvider aplica o TTL de 30 min). */
 const CATALOG_MAINTENANCE_INTERVAL_MS = 15 * 60 * 1000;
 const DEFAULT_INSTALLER_APP_ID = 'com.bananaani.pc';
+const AUTO_BACKUP_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+const AUTO_BACKUP_KEEP = 5;
+const AUTO_BACKUP_DAILY_MS = 24 * 60 * 60 * 1000;
+const AUTO_BACKUP_WEEKLY_MS = 7 * 24 * 60 * 60 * 1000;
+
+function pickQuality(
+  qualities: StreamQuality[],
+  requestedId: string | undefined,
+  prefQuality: string | undefined,
+  defaultQuality: string,
+): StreamQuality | null {
+  if (!Array.isArray(qualities) || !qualities.length) return null;
+  const byId = (id?: string): StreamQuality | undefined => {
+    const key = String(id ?? '').trim().toLowerCase();
+    if (!key || key === 'auto') return undefined;
+    return qualities.find((q) => q.id.toLowerCase() === key || q.label.toLowerCase() === key);
+  };
+  return (
+    byId(requestedId) ??
+    byId(prefQuality) ??
+    byId(defaultQuality) ??
+    [...qualities].sort((a, b) => (b.height ?? 0) - (a.height ?? 0))[0] ??
+    qualities[0]
+  );
+}
+
+function safeDirSize(dir: string): { bytes: number; items: number } {
+  let bytes = 0;
+  let items = 0;
+  const stack: string[] = [dir];
+  while (stack.length) {
+    const current = stack.pop() as string;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        stack.push(full);
+      } else if (entry.isFile()) {
+        try {
+          bytes += fs.statSync(full).size;
+          items += 1;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+  return { bytes, items };
+}
+
+function fileSize(file: string): number {
+  try {
+    return fs.statSync(file).size;
+  } catch {
+    return 0;
+  }
+}
+
+function removePathSync(target: string): void {
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
+  } catch {
+    /* ignore */
+  }
+}
+
+function formatBackupStamp(date = new Date()): string {
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
 
 function buildUpdateManifestUrl(): string {
   try {
@@ -111,10 +207,14 @@ export class AppService {
   profile: Profile | null = null;
   private recentsTimer: NodeJS.Timeout | null = null;
   private maintenanceTimer: NodeJS.Timeout | null = null;
+  private autoBackupTimer: NodeJS.Timeout | null = null;
+  private updateTempDir: string;
   private updater: UpdateManager;
   private updateCheckInFlight: Promise<UpdateCheckResult> | null = null;
   private pendingUpdate: UpdateManifest | null = null;
   private pendingUpdateEligible = false;
+  readonly downloads: DownloadManager;
+  private downloadsListeners = new Set<(items: DownloadItem[]) => void>();
 
   constructor() {
     this.db = new Db(path.join(dataDir(), 'banana-ani.db'));
@@ -122,12 +222,12 @@ export class AppService {
     this.live = new LiveProvider(this.db);
     // Download/instalação silenciosa: em produção fica em %TEMP%\BananaAni-Update;
     // com dados isolados (BANANAANI_USER_DATA, usado em QA) fica dentro da pasta de dados.
-    const updateTempDir = process.env.BANANAANI_USER_DATA
+    this.updateTempDir = process.env.BANANAANI_USER_DATA
       ? path.join(dataDir(), 'updates')
       : path.join(app.getPath('temp'), 'BananaAni-Update');
     this.updater = new UpdateManager({
       currentVersion: APP_VERSION,
-      tempDir: updateTempDir,
+      tempDir: this.updateTempDir,
       quitApp: () => {
         try {
           app.quit();
@@ -135,6 +235,15 @@ export class AppService {
           /* ignore */
         }
       },
+    });
+    this.downloads = new DownloadManager(this.db, (items) => {
+      for (const listener of this.downloadsListeners) {
+        try {
+          listener(items);
+        } catch {
+          /* ignore */
+        }
+      }
     });
     const session = this.auth.load();
     this.mode = session.mode;
@@ -148,6 +257,18 @@ export class AppService {
       void this.live.ensureCatalogSync();
     }, CATALOG_MAINTENANCE_INTERVAL_MS);
     if (typeof this.maintenanceTimer.unref === 'function') this.maintenanceTimer.unref();
+    // Backup automático local rotativo (diário/semanal).
+    this.maybeRunAutoBackup();
+    this.autoBackupTimer = setInterval(() => this.maybeRunAutoBackup(), AUTO_BACKUP_CHECK_INTERVAL_MS);
+    if (typeof this.autoBackupTimer.unref === 'function') this.autoBackupTimer.unref();
+  }
+
+  /** Assina as mudanças na lista de downloads (usado para transmitir aos renderers). */
+  onDownloadsChanged(listener: (items: DownloadItem[]) => void): () => void {
+    this.downloadsListeners.add(listener);
+    return () => {
+      this.downloadsListeners.delete(listener);
+    };
   }
 
   // ------------------------------------------------------------------ Auth
@@ -407,13 +528,18 @@ export class AppService {
   }
 
   // ------------------------------------------------------------------ Preferências do player
-  async getAnimeIntros(): Promise<Record<string, number>> {
+  async getAnimeIntros(): Promise<Record<string, AnimeIntroRange>> {
     return this.db.getAnimeIntros();
   }
 
-  async setAnimeIntro(animeId: string, seconds: number | null): Promise<Record<string, number>> {
+  async setAnimeIntro(animeId: string, range: AnimeIntroRange | null): Promise<Record<string, AnimeIntroRange>> {
     this.requireSession();
-    return this.db.setAnimeIntro(String(animeId), seconds === null || seconds === undefined ? null : Number(seconds));
+    const id = String(animeId ?? '').trim();
+    if (!id) throw new AppError('Anime inválido.', 'BAD_REQUEST');
+    if (range !== null && range !== undefined && !normalizeIntroRange(range)) {
+      throw new AppError('Intervalo da abertura inválido.', 'BAD_REQUEST');
+    }
+    return this.db.setAnimeIntro(id, range ?? null);
   }
 
   async saveContentPref(animeId: string, pref: ContentPref): Promise<void> {
@@ -427,6 +553,15 @@ export class AppService {
     if (!input || !input.episodeId || !input.animeId) throw new AppError('Episódio inválido.', 'BAD_REQUEST');
     const entry = this.db.setEpisodeWatched('live', input, !!watched);
     if (entry) this.scheduleRecentsSync();
+  }
+
+  async setEpisodesWatched(inputs: ProgressInput[], watched: boolean): Promise<void> {
+    this.requireSession();
+    if (!Array.isArray(inputs)) throw new AppError('Episódios inválidos.', 'BAD_REQUEST');
+    const valid = inputs.filter((i) => i && i.episodeId && i.animeId);
+    if (!valid.length) throw new AppError('Episódios inválidos.', 'BAD_REQUEST');
+    this.db.setEpisodesWatched('live', valid, !!watched);
+    this.scheduleRecentsSync();
   }
 
   async getSearchHistory(): Promise<string[]> {
@@ -449,8 +584,142 @@ export class AppService {
   }
 
   async getStream(params: { animeId: string; episodeId: string }): Promise<StreamInfo> {
+    const offline = this.offlineStreamFor(params?.episodeId);
+    if (offline) return offline;
     this.requireSession();
     return this.live.getStream(params.animeId, params.episodeId);
+  }
+
+  // ------------------------------------------------------------------ Downloads offline
+  /** Stream local (sem rede) quando o episódio já foi baixado. */
+  private offlineStreamFor(episodeId: string): StreamInfo | null {
+    const id = String(episodeId ?? '');
+    if (!id) return null;
+    const record = this.db.getDownload(id);
+    if (!record || record.status !== 'completed') return null;
+    let meta: DownloadMeta;
+    try {
+      meta = parseDownloadMeta(record.meta);
+    } catch {
+      return null;
+    }
+    const encoded = encodeURIComponent(record.episodeId);
+    const url =
+      record.kind === 'hls'
+        ? `banana-media://offline-hls/${encoded}/index.m3u8`
+        : `banana-media://offline/${encoded}`;
+    return {
+      ...meta.stream,
+      episodeId: record.episodeId,
+      animeId: record.animeId || meta.stream.animeId,
+      animeTitle: meta.stream.animeTitle || record.animeTitle,
+      animeCover: meta.stream.animeCover ?? record.animeCover,
+      episodeNumber: meta.stream.episodeNumber || record.episodeNumber,
+      episodeTitle: meta.stream.episodeTitle || record.episodeTitle,
+      seasonId: record.seasonId ?? meta.stream.seasonId,
+      seasonName: record.seasonName ?? meta.stream.seasonName,
+      qualities: [
+        {
+          id: record.qualityId || meta.quality.id,
+          label: record.qualityLabel || meta.quality.label,
+          height: record.qualityHeight ?? meta.quality.height,
+          url,
+        },
+      ],
+      subtitles: [],
+      offline: true,
+      unavailable: false,
+      message: undefined,
+      intro: this.db.getAnimeIntro(record.animeId),
+      prefs: this.db.getContentPref(record.animeId),
+    };
+  }
+
+  /** Pasta local de um vídeo offline concluído (usado pelo protocolo banana-media://). */
+  getOfflineMedia(episodeId: string): OfflineMediaLocation | null {
+    const record = this.db.getDownload(String(episodeId ?? ''));
+    if (!record || record.status !== 'completed') return null;
+    return { dir: this.downloads.dirFor(record), kind: record.kind };
+  }
+
+  async getDownloads(): Promise<DownloadItem[]> {
+    return this.downloads.items();
+  }
+
+  async startDownload(input: DownloadRequest): Promise<DownloadItem> {
+    this.requireSession();
+    const animeId = String(input?.animeId ?? '').trim();
+    const episodeId = String(input?.episodeId ?? '').trim();
+    if (!animeId || !episodeId) throw new AppError('Episódio inválido para download.', 'BAD_REQUEST');
+    const existing = this.db.getDownload(episodeId);
+    if (existing) {
+      if (existing.status !== 'error') return toDownloadItem(existing);
+      // Um erro anterior é descartado antes de tentar novamente.
+      this.downloads.remove(episodeId);
+    }
+    const stream = await this.live.getStream(animeId, episodeId);
+    if (stream.unavailable || !stream.qualities?.length) {
+      throw new AppError(stream.message || 'Episódio indisponível para download.', 'UNAVAILABLE');
+    }
+    const settings = this.db.getSettings();
+    const pref = stream.prefs?.quality ?? this.db.getContentPref(stream.animeId || animeId)?.quality;
+    const quality = pickQuality(stream.qualities, input.qualityId, pref, settings.defaultQuality);
+    if (!quality) throw new AppError('Nenhuma qualidade disponível para download.', 'UNAVAILABLE');
+    const kind: 'mp4' | 'hls' = /\.m3u8(\?|$)/i.test(quality.url) ? 'hls' : 'mp4';
+    const meta: DownloadMeta = { stream: { ...stream, qualities: stream.qualities.map((q) => ({ ...q })) }, quality };
+    const now = Date.now();
+    const record: StoredDownload = {
+      episodeId,
+      animeId,
+      animeTitle: stream.animeTitle || 'Anime',
+      animeCover: stream.animeCover,
+      episodeNumber: stream.episodeNumber || '',
+      episodeTitle: stream.episodeTitle || '',
+      seasonId: stream.seasonId,
+      seasonName: stream.seasonName,
+      thumbnail: stream.episodeThumbnail,
+      qualityId: quality.id,
+      qualityLabel: quality.label || quality.id,
+      qualityHeight: quality.height,
+      kind,
+      status: 'queued',
+      progress: 0,
+      receivedBytes: 0,
+      totalBytes: null,
+      createdAt: now,
+      updatedAt: now,
+      dir: downloadDirName(episodeId),
+      meta: JSON.stringify(meta),
+    };
+    this.db.saveDownload(record);
+    this.downloads.enqueue(episodeId);
+    return toDownloadItem(record);
+  }
+
+  async cancelDownload(episodeId: string): Promise<void> {
+    this.downloads.remove(String(episodeId ?? ''));
+  }
+
+  async retryDownload(episodeId: string): Promise<void> {
+    const id = String(episodeId ?? '');
+    const record = this.db.getDownload(id);
+    if (!record) throw new AppError('Download não encontrado.', 'NOT_FOUND');
+    if (record.status === 'completed' || record.status === 'queued' || record.status === 'downloading' || record.status === 'processing') {
+      return;
+    }
+    this.db.updateDownload(id, {
+      status: 'queued',
+      progress: 0,
+      receivedBytes: 0,
+      totalBytes: null,
+      error: undefined,
+      updatedAt: Date.now(),
+    });
+    this.downloads.enqueue(id);
+  }
+
+  async removeDownload(episodeId: string): Promise<void> {
+    this.downloads.remove(String(episodeId ?? ''));
   }
 
   async toggleFavorite(animeId: string): Promise<{ favorited: boolean }> {
@@ -511,7 +780,11 @@ export class AppService {
   }
 
   // ------------------------------------------------------------------ Backup / restauração e atualizações
-  async exportBackup(explicitPath?: string): Promise<BackupResult> {
+  private backupsDir(): string {
+    return path.join(dataDir(), 'backups');
+  }
+
+  private buildLocalBackupPayload(): BackupPayload {
     const favorites: AnimeCard[] = this.db.getFavorites('live').map((f) => ({
       id: f.animeId,
       title: f.title,
@@ -521,7 +794,7 @@ export class AppService {
       year: f.year,
       rating: f.rating,
     }));
-    const payload = buildBackupPayload({
+    return buildBackupPayload({
       settings: this.db.getSettings(),
       history: this.db.getHistory('live', 100000),
       favorites,
@@ -532,6 +805,128 @@ export class AppService {
       animeIntro: this.db.getAnimeIntros(),
       contentPrefs: this.db.getAllContentPrefs(),
     });
+  }
+
+  private backupResultFor(payload: BackupPayload, target: string): BackupResult {
+    return {
+      canceled: false,
+      path: target,
+      counts: {
+        history: payload.history.length,
+        favorites: payload.favorites.length,
+        mangaFavorites: payload.mangaFavorites.length,
+        mangaProgress: payload.mangaProgress.length,
+        mangaHistory: payload.mangaHistory.length,
+      },
+    };
+  }
+
+  private writeBackupFile(target: string, payload: BackupPayload): void {
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const tmp = `${target}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), 'utf8');
+      fs.renameSync(tmp, target);
+    } catch (err: any) {
+      throw new AppError(`Não foi possível salvar o backup: ${err?.message ?? 'erro de escrita'}.`, 'BACKUP_WRITE');
+    }
+  }
+
+  private backupFileInfo(filePath: string): BackupFileInfo {
+    const stat = fs.statSync(filePath);
+    const name = path.basename(filePath);
+    return {
+      path: filePath,
+      name,
+      size: stat.size,
+      modifiedAt: stat.mtimeMs,
+      auto: name.startsWith('bananaani-auto-'),
+    };
+  }
+
+  private listAutoBackups(): { path: string; mtimeMs: number }[] {
+    const dir = this.backupsDir();
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return [];
+    }
+    const out: { path: string; mtimeMs: number }[] = [];
+    for (const name of names) {
+      if (!/^bananaani-auto-.*\.json$/i.test(name)) continue;
+      const full = path.join(dir, name);
+      try {
+        const stat = fs.statSync(full);
+        if (stat.isFile()) out.push({ path: full, mtimeMs: stat.mtimeMs });
+      } catch {
+        /* ignore */
+      }
+    }
+    out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    return out;
+  }
+
+  /** Gera um backup local automático se o período (diário/semanal) venceu e mantém os 5 mais novos. */
+  private maybeRunAutoBackup(): void {
+    try {
+      const settings = this.db.getSettings();
+      if (!settings.autoBackup) return;
+      const period = settings.autoBackupFrequency === 'weekly' ? AUTO_BACKUP_WEEKLY_MS : AUTO_BACKUP_DAILY_MS;
+      const existing = this.listAutoBackups();
+      if (existing.length && Date.now() - existing[0].mtimeMs < period) {
+        // Ainda dentro do período: só garante a retenção.
+        for (const old of existing.slice(AUTO_BACKUP_KEEP)) removePathSync(old.path);
+        return;
+      }
+      const payload = this.buildLocalBackupPayload();
+      const target = path.join(this.backupsDir(), `bananaani-auto-${formatBackupStamp()}.json`);
+      this.writeBackupFile(target, payload);
+      const after = this.listAutoBackups();
+      for (const old of after.slice(AUTO_BACKUP_KEEP)) removePathSync(old.path);
+    } catch (err) {
+      console.warn('[service] não foi possível gerar o backup automático:', err);
+    }
+  }
+
+  async listBackups(): Promise<BackupFileInfo[]> {
+    const dir = this.backupsDir();
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return [];
+    }
+    const files: BackupFileInfo[] = [];
+    for (const name of names) {
+      if (!name.toLowerCase().endsWith('.json')) continue;
+      try {
+        files.push(this.backupFileInfo(path.join(dir, name)));
+      } catch {
+        /* ignore */
+      }
+    }
+    files.sort((a, b) => b.modifiedAt - a.modifiedAt);
+    return files;
+  }
+
+  async createBackupNow(): Promise<BackupFileInfo> {
+    const payload = this.buildLocalBackupPayload();
+    const dir = this.backupsDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = formatBackupStamp();
+    let target = path.join(dir, `bananaani-backup-${stamp}.json`);
+    let suffix = 2;
+    while (fs.existsSync(target)) {
+      target = path.join(dir, `bananaani-backup-${stamp}-${suffix}.json`);
+      suffix += 1;
+    }
+    this.writeBackupFile(target, payload);
+    return this.backupFileInfo(target);
+  }
+
+  async exportBackup(explicitPath?: string): Promise<BackupResult> {
+    const payload = this.buildLocalBackupPayload();
     let target = typeof explicitPath === 'string' ? explicitPath.trim() : '';
     if (!target) {
       const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
@@ -544,23 +939,8 @@ export class AppService {
       if (result.canceled || !result.filePath) return { canceled: true };
       target = result.filePath;
     }
-    try {
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, JSON.stringify(payload, null, 2), 'utf8');
-    } catch (err: any) {
-      throw new AppError(`Não foi possível salvar o backup: ${err?.message ?? 'erro de escrita'}.`, 'BACKUP_WRITE');
-    }
-    return {
-      canceled: false,
-      path: target,
-      counts: {
-        history: payload.history.length,
-        favorites: payload.favorites.length,
-        mangaFavorites: payload.mangaFavorites.length,
-        mangaProgress: payload.mangaProgress.length,
-        mangaHistory: payload.mangaHistory.length,
-      },
-    };
+    this.writeBackupFile(target, payload);
+    return this.backupResultFor(payload, target);
   }
 
   async importBackup(explicitPath?: string): Promise<BackupResult> {
@@ -631,6 +1011,230 @@ export class AppService {
         mangaHistory: backup.mangaHistory.length,
       },
     };
+  }
+
+  // ------------------------------------------------------------------ Armazenamento local e players externos
+  private chromiumCacheDirs(): string[] {
+    const base = dataDir();
+    return [
+      'Cache',
+      'Code Cache',
+      'GPUCache',
+      'DawnCache',
+      'DawnGraphiteCache',
+      'DawnWebGPUCache',
+      'ShaderCache',
+      'GrShaderCache',
+    ].map((name) => path.join(base, name));
+  }
+
+  private storageSnapshot(): StorageUsage {
+    const dbFile = path.join(dataDir(), 'banana-ani.db');
+    const catalogBytes = fileSize(dbFile) + fileSize(`${dbFile}-wal`) + fileSize(`${dbFile}-shm`);
+
+    let coversBytes = 0;
+    let coversItems = 0;
+    for (const dir of this.chromiumCacheDirs()) {
+      const size = safeDirSize(dir);
+      coversBytes += size.bytes;
+      coversItems += size.items;
+    }
+
+    const mangaPages = safeDirSize(path.join(dataDir(), 'manga-pages'));
+    const downloads = safeDirSize(downloadsRoot());
+    const updates = safeDirSize(this.updateTempDir);
+    const totalData = safeDirSize(dataDir()).bytes;
+    const updatesInsideData = path.resolve(this.updateTempDir).startsWith(path.resolve(dataDir()) + path.sep)
+      ? updates.bytes
+      : 0;
+    const otherBytes = Math.max(0, totalData - catalogBytes - coversBytes - mangaPages.bytes - downloads.bytes - updatesInsideData);
+
+    const categories: StorageCategoryUsage[] = [
+      { id: 'catalog', bytes: catalogBytes, items: 1 },
+      { id: 'covers', bytes: coversBytes, items: coversItems },
+      { id: 'mangaPages', bytes: mangaPages.bytes, items: mangaPages.items },
+      { id: 'downloads', bytes: downloads.bytes, items: downloads.items },
+      { id: 'updates', bytes: updates.bytes, items: updates.items },
+      { id: 'other', bytes: otherBytes },
+    ];
+    const totalBytes = categories.reduce((sum, c) => sum + c.bytes, 0);
+    let diskFreeBytes: number | undefined;
+    let diskTotalBytes: number | undefined;
+    try {
+      const st = fs.statfsSync(dataDir());
+      diskFreeBytes = Number(st.bavail) * Number(st.bsize);
+      diskTotalBytes = Number(st.blocks) * Number(st.bsize);
+    } catch {
+      /* indisponível em alguns sistemas de arquivos */
+    }
+    return {
+      categories,
+      totalBytes,
+      diskFreeBytes,
+      diskTotalBytes,
+      dataPath: dataDir(),
+    };
+  }
+
+  async getStorageUsage(): Promise<StorageUsage> {
+    return this.storageSnapshot();
+  }
+
+  async clearStorage(category: StorageCategoryId): Promise<StorageUsage> {
+    const target = String(category ?? '') as StorageCategoryId;
+    if (target === 'catalog') {
+      this.db.clearCatalog();
+      this.db.cacheClear();
+      try {
+        this.db.vacuum();
+      } catch {
+        /* ignore */
+      }
+    } else if (target === 'covers') {
+      for (const dir of this.chromiumCacheDirs()) removePathSync(dir);
+      try {
+        await session.defaultSession.clearCache();
+      } catch (err) {
+        console.warn('[service] falha ao limpar cache do Chromium:', err);
+      }
+    } else if (target === 'mangaPages') {
+      clearMangaPageCache();
+    } else if (target === 'downloads') {
+      for (const record of this.db.getDownloads()) this.downloads.remove(record.episodeId);
+      removePathSync(downloadsRoot());
+    } else if (target === 'updates') {
+      const phase = this.updater.getState().phase;
+      if (phase === 'downloading' || phase === 'verifying' || phase === 'ready' || phase === 'installing') {
+        throw new AppError('Aguarde a instalação da atualização terminar antes de limpar estes arquivos.', 'UPDATE_RUNNING');
+      }
+      removePathSync(this.updateTempDir);
+    } else if (target === 'other') {
+      throw new AppError('Os dados em “Outros” incluem backups e configurações e não são apagados por aqui.', 'NOT_ALLOWED');
+    } else {
+      throw new AppError('Categoria de armazenamento inválida.', 'BAD_REQUEST');
+    }
+    return this.storageSnapshot();
+  }
+
+  private externalPlayerCandidates(id: ExternalPlayerId): string[] {
+    const env = process.env;
+    const list: string[] = [];
+    const exe = process.platform === 'win32' ? `${id}.exe` : id;
+    if (process.platform === 'win32') {
+      if (id === 'vlc') {
+        if (env.ProgramFiles) {
+          list.push(path.join(env.ProgramFiles, 'VideoLAN', 'VLC', 'vlc.exe'));
+          list.push(path.join(env.ProgramFiles, 'VLC', 'vlc.exe'));
+        }
+        if (env['ProgramFiles(x86)']) list.push(path.join(env['ProgramFiles(x86)'], 'VideoLAN', 'VLC', 'vlc.exe'));
+        if (env.LOCALAPPDATA) {
+          list.push(path.join(env.LOCALAPPDATA, 'Programs', 'VideoLAN', 'VLC', 'vlc.exe'));
+          list.push(path.join(env.LOCALAPPDATA, 'VideoLAN', 'VLC', 'vlc.exe'));
+        }
+      } else {
+        if (env.ProgramFiles) {
+          list.push(path.join(env.ProgramFiles, 'mpv', 'mpv.exe'));
+          list.push(path.join(env.ProgramFiles, 'mpv-player', 'mpv.exe'));
+        }
+        if (env['ProgramFiles(x86)']) list.push(path.join(env['ProgramFiles(x86)'], 'mpv', 'mpv.exe'));
+        if (env.LOCALAPPDATA) {
+          list.push(path.join(env.LOCALAPPDATA, 'Programs', 'mpv', 'mpv.exe'));
+          list.push(path.join(env.LOCALAPPDATA, 'mpv', 'mpv.exe'));
+          list.push(path.join(env.LOCALAPPDATA, 'mpv-player', 'mpv.exe'));
+        }
+        if (env.USERPROFILE) {
+          list.push(path.join(env.USERPROFILE, 'scoop', 'shims', 'mpv.exe'));
+          list.push(path.join(env.USERPROFILE, 'scoop', 'apps', 'mpv', 'current', 'mpv.exe'));
+        }
+        if (env.ProgramData) list.push(path.join(env.ProgramData, 'chocolatey', 'bin', 'mpv.exe'));
+      }
+    } else if (process.platform === 'darwin') {
+      if (id === 'vlc') list.push('/Applications/VLC.app/Contents/MacOS/VLC');
+      else list.push('/opt/homebrew/bin/mpv', '/usr/local/bin/mpv');
+    } else {
+      if (id === 'vlc') list.push('/usr/bin/vlc', '/snap/bin/vlc');
+      else list.push('/usr/bin/mpv', '/usr/local/bin/mpv');
+    }
+    const pathEnv = env.PATH || env.Path || '';
+    for (const dir of pathEnv.split(path.delimiter)) {
+      if (dir) list.push(path.join(dir, exe));
+    }
+    return list;
+  }
+
+  private locateExternalPlayer(id: ExternalPlayerId): string | null {
+    for (const candidate of this.externalPlayerCandidates(id)) {
+      try {
+        if (fs.statSync(candidate).isFile()) return candidate;
+      } catch {
+        /* tenta o próximo */
+      }
+    }
+    return null;
+  }
+
+  async getExternalPlayers(): Promise<ExternalPlayerInfo[]> {
+    const vlcPath = this.locateExternalPlayer('vlc');
+    const mpvPath = this.locateExternalPlayer('mpv');
+    return [
+      { id: 'vlc', name: 'VLC media player', path: vlcPath ?? '', available: !!vlcPath },
+      { id: 'mpv', name: 'MPV', path: mpvPath ?? '', available: !!mpvPath },
+    ];
+  }
+
+  async openExternalPlayer(input: OpenExternalPlayerInput): Promise<void> {
+    const animeId = String(input?.animeId ?? '').trim();
+    const episodeId = String(input?.episodeId ?? '').trim();
+    if (!animeId || !episodeId) throw new AppError('Episódio inválido.', 'BAD_REQUEST');
+    const settings = this.db.getSettings();
+    const requested = input?.player && input.player !== 'auto' ? input.player : settings.externalPlayer;
+    const players = await this.getExternalPlayers();
+    let target: ExternalPlayerInfo | undefined;
+    if (requested && requested !== 'auto') {
+      target = players.find((p) => p.id === requested && p.available);
+      if (!target) {
+        const label = requested === 'vlc' ? 'VLC' : 'MPV';
+        throw new AppError(
+          `${label} não foi encontrado neste computador. Instale o player ou escolha “Detectar automaticamente” nas Configurações.`,
+          'NO_EXTERNAL_PLAYER',
+        );
+      }
+    } else {
+      target = players.find((p) => p.available);
+      if (!target) {
+        throw new AppError(
+          'Nenhum player externo encontrado. Instale o VLC ou o MPV para abrir episódios fora do Banana Ani.',
+          'NO_EXTERNAL_PLAYER',
+        );
+      }
+    }
+
+    const offline = this.db.getDownload(episodeId);
+    let media = '';
+    if (offline && offline.status === 'completed') {
+      media = path.join(this.downloads.dirFor(offline), offline.kind === 'hls' ? 'index.m3u8' : 'video.mp4');
+      if (!fs.existsSync(media)) {
+        throw new AppError('O arquivo baixado não foi encontrado no disco. Baixe o episódio novamente.', 'NOT_FOUND');
+      }
+    } else {
+      this.requireSession();
+      const stream = await this.live.getStream(animeId, episodeId);
+      if (stream.unavailable || !stream.qualities?.length) {
+        throw new AppError(stream.message || 'Episódio indisponível para reprodução.', 'UNAVAILABLE');
+      }
+      const pref = stream.prefs?.quality ?? this.db.getContentPref(stream.animeId || animeId)?.quality;
+      const quality = pickQuality(stream.qualities, undefined, pref, settings.defaultQuality);
+      if (!quality) throw new AppError('Nenhuma qualidade disponível para reprodução.', 'UNAVAILABLE');
+      media = quality.url;
+    }
+
+    try {
+      const child = spawn(target.path, [media], { detached: true, stdio: 'ignore' });
+      child.on('error', (err) => console.warn('[service] falha ao abrir player externo:', err));
+      child.unref();
+    } catch (err: any) {
+      throw new AppError(`Não foi possível abrir o ${target.name}: ${err?.message ?? 'erro desconhecido'}.`, 'EXTERNAL_PLAYER');
+    }
   }
 
   checkForUpdates(): Promise<UpdateCheckResult> {
@@ -788,6 +1392,9 @@ export class AppService {
       this.pendingUpdate = null;
       this.pendingUpdateEligible = false;
     }
+    if ('autoBackup' in safePatch || 'autoBackupFrequency' in safePatch) {
+      this.maybeRunAutoBackup();
+    }
     return saved;
   }
 
@@ -848,6 +1455,15 @@ export class AppService {
     if (this.maintenanceTimer) {
       clearInterval(this.maintenanceTimer);
       this.maintenanceTimer = null;
+    }
+    if (this.autoBackupTimer) {
+      clearInterval(this.autoBackupTimer);
+      this.autoBackupTimer = null;
+    }
+    try {
+      this.downloads.dispose();
+    } catch {
+      /* ignore */
     }
     try {
       this.updater.dispose();

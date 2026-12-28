@@ -2,16 +2,18 @@
 
 Ferramentas em **Node.js puro** (Node ≥ 20/22, sem dependências externas) para publicar o manifesto `latest.json` e o instalador do Banana Ani. O caminho público recomendado é **GitHub Pages + GitHub Releases** no repositório `tgcgore-cyber/banana-ani-updates`; o servidor HTTP local (`update-server.mjs`) é opcional, para loopback ou hospedagem própria atrás de um proxy HTTPS.
 
-URLs públicas da versão 1.4.5:
+URLs públicas da versão 1.5.0:
 
 | Item | URL |
 | --- | --- |
 | Manifesto (o app consulta) | `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` |
 | Página de status e download | `https://tgcgore-cyber.github.io/banana-ani-updates/` |
-| Release `v1.4.5` | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5` |
-| Instalador | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.4.5/BananaAni-Setup-1.4.5.exe` |
+| Release `v1.5.0` | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.0` |
+| Instalador | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.0/BananaAni-Setup-1.5.0.exe` |
 
-> O instalador 1.4.5 **não é assinado digitalmente**: a candidatura à SignPath Foundation foi analisada e não aprovada, e o projeto segue sem certificado de assinatura. A página pública e o manifesto exibem o SHA-256 e o aviso de SmartScreen. Veja [`../docs/SIGNPATH.md`](../docs/SIGNPATH.md).
+O instalador 1.5.0 tem `109.771.306` bytes e SHA-256 `BDD3773D8D8F71356E787BBC76EE10125D9611CD0A0CD479EBC2FE80E787D310` (publicado no `latest.json`, na página e no `SHA256SUMS.txt`). A release `v1.4.5` e seus assets continuam preservados.
+
+> O instalador 1.5.0 **não é assinado digitalmente**: a candidatura à SignPath Foundation foi analisada e não aprovada, e o projeto segue sem certificado de assinatura. A página pública e o manifesto exibem o SHA-256 e o aviso de SmartScreen. Veja [`../docs/SIGNPATH.md`](../docs/SIGNPATH.md).
 
 ## Arquivos
 
@@ -48,7 +50,7 @@ Pré-requisito: GitHub CLI (`gh`) instalado e autenticado (`gh auth login`) com 
 O instalador deve estar em `release/BananaAni-Setup-<versão>.exe` (ou outro caminho com esse nome de arquivo):
 
 ```powershell
-npm run update-publish-github -- "release\BananaAni-Setup-1.4.5.exe" --version 1.4.5 --notes "Novidades da versão..."
+npm run update-publish-github -- "release\BananaAni-Setup-1.5.0.exe" --version 1.5.0 --notes "Novidades da versão..."
 # ou, lendo notas de um arquivo UTF-8:
 npm run update-publish-github -- "release\BananaAni-Setup-<versão>.exe" --version <versão> --notes-file notas.txt
 ```
@@ -102,8 +104,8 @@ O uso normal não depende do servidor local. Para publicar por conta própria em
 ### Publicar no servidor local
 
 ```powershell
-node server/publish.mjs "release\BananaAni-Setup-1.4.5.exe" --version 1.4.5 --notes "Novidades da versão..."
-# ou: npm run update-publish -- "release\BananaAni-Setup-1.4.5.exe" --version 1.4.5 --notes "..."
+node server/publish.mjs "release\BananaAni-Setup-1.5.0.exe" --version 1.5.0 --notes "Novidades da versão..."
+# ou: npm run update-publish -- "release\BananaAni-Setup-1.5.0.exe" --version 1.5.0 --notes "..."
 ```
 
 Opções:
@@ -191,7 +193,7 @@ O endereço do manifesto é resolvido por `resolveUpdateServer` (`src/shared/ver
 
 1. `BANANAANI_UPDATE_URL` no ambiente de execução (`source: "env"`);
 2. `settings.updateServerUrl`, salvo em **Configurações → Atualizações do aplicativo → Servidor de atualizações** (`source: "settings"`);
-3. URL embutida no build (`__BANANAANI_BUILD_UPDATE_URL__`, usada somente com `app.isPackaged`; o build 1.4.5 embute `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`; `source: "build"`).
+3. URL embutida no build (`__BANANAANI_BUILD_UPDATE_URL__`, usada somente com `app.isPackaged`; o build 1.5.0 embute `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`; `source: "build"`).
 
 Sem nenhuma delas, o status é `not-configured` (`source: "none"`).
 
@@ -204,9 +206,9 @@ Sem nenhuma delas, o status é `not-configured` (`source: "none"`).
 ## Testes
 
 ```powershell
-npm run test:unit                              # toda a suíte (65 testes, incluindo o servidor)
+npm run test:unit                              # toda a suíte (68 testes, incluindo o servidor)
 # equivalente ao arquivo do servidor:
 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/unit/ts-loader.mjs --test tests/unit/update-server.test.mjs   # 7 testes
 ```
 
-`tests/unit/update-server.test.mjs` cobre validação de versão/registro/base pública, `publishRelease` (cópia atômica, SHA-256/tamanho, rejeição de entradas inválidas sem corromper a publicação), opções do servidor (host público só com base HTTPS, porta/log), `createUpdateServer` recusando host público sem URL pública, e o servidor HTTP real em porta aleatória: `/health` com `service: "banana-ani-update-server"`, `/latest.json`, `/` com escape de HTML, download completo, `HEAD`, `Range`/`416`, `ETag`/`304`, `405`, bloqueio de travessia de caminho, uso de `BANANAANI_PUBLIC_BASE_URL` e página `503`/manifesto `500` com `latest.json` corrompido. O E2E (`npm run test:e2e`, 963 verificações) valida a integração do app com o manifesto e o campo de servidor em Configurações.
+`tests/unit/update-server.test.mjs` cobre validação de versão/registro/base pública, `publishRelease` (cópia atômica, SHA-256/tamanho, rejeição de entradas inválidas sem corromper a publicação), opções do servidor (host público só com base HTTPS, porta/log), `createUpdateServer` recusando host público sem URL pública, e o servidor HTTP real em porta aleatória: `/health` com `service: "banana-ani-update-server"`, `/latest.json`, `/` com escape de HTML, download completo, `HEAD`, `Range`/`416`, `ETag`/`304`, `405`, bloqueio de travessia de caminho, uso de `BANANAANI_PUBLIC_BASE_URL` e página `503`/manifesto `500` com `latest.json` corrompido. O E2E (`npm run test:e2e`, 1347 verificações) valida a integração do app com o manifesto e o campo de servidor em Configurações.

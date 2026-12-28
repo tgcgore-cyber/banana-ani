@@ -31,7 +31,31 @@ export interface RendererServer {
 }
 
 /**
- * Serve os arquivos estáticos do renderer em 127.0.0.1 (porta aleatória).
+ * Portas preferenciais da interface. Usar uma porta estável mantém a mesma origem
+ * HTTP entre execuções, para que localStorage (última tela, preferências do leitor
+ * e marcadores) e cookies sobrevivam ao fechar e reabrir o aplicativo.
+ */
+const PREFERRED_PORTS = [47821, 47822, 47823, 47824];
+
+function listenOn(server: http.Server, port: number): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const onError = (err: NodeJS.ErrnoException): void => {
+      server.off('listening', onListening);
+      if (err.code === 'EADDRINUSE' || err.code === 'EACCES') resolve(false);
+      else reject(err);
+    };
+    const onListening = (): void => {
+      server.off('error', onError);
+      resolve(true);
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, '127.0.0.1');
+  });
+}
+
+/**
+ * Serve os arquivos estáticos do renderer em 127.0.0.1 (porta estável quando livre).
  *
  * Carregar a interface via http://127.0.0.1 em vez de file:// é o que permite ao
  * hCaptcha (usado no login oficial do Tomato) reconhecer a origem e renderizar o
@@ -99,14 +123,14 @@ export async function startRendererServer(rootDir: string): Promise<RendererServ
     }
   });
 
-  await new Promise<void>((resolve, reject) => {
-    const onError = (err: Error): void => reject(err);
-    server.once('error', onError);
-    server.listen(0, '127.0.0.1', () => {
-      server.off('error', onError);
-      resolve();
-    });
-  });
+  let listening = false;
+  for (const candidate of [...PREFERRED_PORTS, 0]) {
+    if (await listenOn(server, candidate)) {
+      listening = true;
+      break;
+    }
+  }
+  if (!listening) throw new Error('Não foi possível iniciar o servidor local da interface.');
 
   const address = server.address();
   if (!address || typeof address !== 'object') {

@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type {
   AnimeCard,
   AuthResult,
+  DownloadItem,
   HistoryEntry,
   LoginInput,
   MangaCard,
@@ -32,10 +33,16 @@ import {
 import { api, errMsg } from '../api';
 import { isUpdateInstallRunning } from '../lib/updates';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastItem {
   id: number;
   kind: 'success' | 'error' | 'info';
   message: string;
+  action?: ToastAction;
 }
 
 interface AppContextValue {
@@ -57,6 +64,7 @@ interface AppContextValue {
   mangaFavorites: MangaFavorite[];
   mangaHistory: MangaHistoryEntry[];
   mangaProgress: MangaProgress[];
+  downloads: DownloadItem[];
   updates: UpdatesFeed | null;
   updateCheck: UpdateCheckResult | null;
   updateBusy: boolean;
@@ -67,7 +75,7 @@ interface AppContextValue {
   checkForUpdates(): Promise<UpdateCheckResult>;
   /** Inicia (ou reinicia) o download, a verificação e a instalação da atualização encontrada. */
   installUpdate(): Promise<UpdateInstallState>;
-  showToast(message: string, kind?: ToastItem['kind']): void;
+  showToast(message: string, kind?: ToastItem['kind'], action?: ToastAction): void;
   dismissToast(id: number): void;
   clearAuthNotice(): void;
   login(input: LoginInput): Promise<AuthResult>;
@@ -84,6 +92,7 @@ interface AppContextValue {
   refreshMangaFavorites(): Promise<void>;
   refreshMangaHistory(): Promise<void>;
   refreshMangaProgress(): Promise<void>;
+  refreshDownloads(): Promise<void>;
   refreshUpdates(opts?: { refresh?: boolean }): Promise<UpdatesFeed | null>;
   markUpdatesSeen(mangaId?: string): Promise<UpdatesFeed | null>;
   toggleFavorite(animeId: string): Promise<boolean>;
@@ -92,6 +101,7 @@ interface AppContextValue {
   saveMangaProgress(input: MangaProgressInput): Promise<MangaProgress>;
   setMangaChapterRead(mangaId: string, chapterId: string, read: boolean, meta?: MangaChapterMeta): Promise<void>;
   setEpisodeWatched(input: ProgressInput, watched: boolean): Promise<void>;
+  setEpisodesWatched(inputs: ProgressInput[], watched: boolean): Promise<void>;
   reloadAfterImport(): Promise<void>;
   removeHistory(episodeId: string): Promise<void>;
   removeMangaHistory(mangaId: string, chapterId: string): Promise<void>;
@@ -128,6 +138,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [mangaFavorites, setMangaFavorites] = useState<MangaFavorite[]>([]);
   const [mangaHistory, setMangaHistory] = useState<MangaHistoryEntry[]>([]);
   const [mangaProgress, setMangaProgress] = useState<MangaProgress[]>([]);
+  const [downloads, setDownloads] = useState<DownloadItem[]>([]);
   const [updates, setUpdates] = useState<UpdatesFeed | null>(null);
   const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
@@ -141,19 +152,78 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const lastContentRefreshAtRef = useRef(0);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const notifiedChaptersRef = useRef<Map<string, string> | null>(null);
+  const lastNotifiedUpdateRef = useRef<string>('');
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const showToast = useCallback(
-    (message: string, kind: ToastItem['kind'] = 'info') => {
+    (message: string, kind: ToastItem['kind'] = 'info', action?: ToastAction) => {
       const id = toastId.current++;
-      setToasts((prev) => [...prev.slice(-3), { id, kind, message }]);
-      window.setTimeout(() => dismissToast(id), kind === 'error' ? 5200 : 3200);
+      setToasts((prev) => [...prev.slice(-3), { id, kind, message, ...(action ? { action } : {}) }]);
+      const timeout = action ? 8000 : kind === 'error' ? 5200 : 3200;
+      window.setTimeout(() => dismissToast(id), timeout);
     },
     [dismissToast],
   );
+
+  /** Notifica nativamente quando um mangá acompanhado ganha capítulo novo. */
+  const notifyNewChapters = useCallback((feed: UpdatesFeed | null) => {
+    if (!feed) return;
+    const current = new Map<string, string>();
+    for (const item of feed.items ?? []) {
+      if (item && item.mangaId) current.set(String(item.mangaId), String(item.latestChapterId ?? ''));
+    }
+    const previous = notifiedChaptersRef.current;
+    notifiedChaptersRef.current = current;
+    if (previous === null) return; // primeira carga só registra a linha de base
+    if (!settingsRef.current.desktopNotifications) return;
+    const fresh = (feed.items ?? []).filter(
+      (item) => previous.get(String(item.mangaId)) !== String(item.latestChapterId ?? ''),
+    );
+    if (!fresh.length) return;
+    const chapters = fresh.reduce((sum, item) => sum + Math.max(1, item.newChapters?.length ?? 0), 0);
+    const dedupeKey = `chapters:${fresh
+      .map((item) => `${item.mangaId}:${item.latestChapterId ?? ''}`)
+      .sort()
+      .join('|')}`;
+    const single = fresh.length === 1 ? fresh[0] : null;
+    const payload = single
+      ? {
+          title: `Novo capítulo: ${single.mangaTitle}`,
+          body: single.latestChapterTitle || 'Capítulo novo disponível',
+          route: `/manga/${encodeURIComponent(single.mangaId)}`,
+          dedupeKey,
+        }
+      : {
+          title: 'Capítulos novos',
+          body:
+            chapters === 1
+              ? '1 capítulo novo em um mangá acompanhado.'
+              : `${chapters} capítulos novos em ${fresh.length} mangás acompanhados.`,
+          route: '/atualizacoes',
+          dedupeKey,
+        };
+    void api().showNotification(payload).catch(() => undefined);
+  }, []);
+
+  const notifyAppUpdate = useCallback((result: UpdateCheckResult | null) => {
+    if (!result || result.status !== 'available' || !result.latestVersion) return;
+    if (!settingsRef.current.desktopNotifications) return;
+    const version = result.latestVersion;
+    if (lastNotifiedUpdateRef.current === version) return;
+    lastNotifiedUpdateRef.current = version;
+    void api()
+      .showNotification({
+        title: 'Atualização disponível',
+        body: `Banana Ani ${version} está disponível para download.`,
+        route: '/atualizacoes',
+        dedupeKey: `update:${version}`,
+      })
+      .catch(() => undefined);
+  }, []);
 
   const clearDomain = useCallback(() => {
     setHistory([]);
@@ -220,10 +290,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const feed = await api().getUpdates(opts);
       setUpdates(feed);
+      notifyNewChapters(feed);
       return feed;
     } catch {
       return null;
     }
+  }, [notifyNewChapters]);
+
+  const refreshDownloads = useCallback(async (): Promise<void> => {
+    try {
+      setDownloads(await api().getDownloads());
+    } catch {
+      /* downloads são opcionais */
+    }
+  }, []);
+
+  // Mantém a lista de downloads sincronizada com o processo principal.
+  useEffect(() => {
+    let alive = true;
+    api()
+      .getDownloads()
+      .then((items) => {
+        if (alive) setDownloads(items);
+      })
+      .catch(() => undefined);
+    let unsubscribe: (() => void) | null = null;
+    try {
+      unsubscribe = api().onDownloadsChanged((items) => {
+        if (alive) setDownloads(items);
+      });
+    } catch {
+      /* ponte indisponível em testes isolados */
+    }
+    return () => {
+      alive = false;
+      unsubscribe?.();
+    };
   }, []);
 
   const checkForUpdates = useCallback((): Promise<UpdateCheckResult> => {
@@ -235,6 +337,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const result = await api().checkForUpdates();
         setUpdateCheck(result);
         setUpdateInstall(result.install ?? null);
+        notifyAppUpdate(result);
         return result;
       } catch (err) {
         const result: UpdateCheckResult = {
@@ -252,7 +355,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     })();
     updateInFlightRef.current = request;
     return request;
-  }, []);
+  }, [notifyAppUpdate]);
 
   const installUpdate = useCallback((): Promise<UpdateInstallState> => {
     const request = (async (): Promise<UpdateInstallState> => {
@@ -595,15 +698,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await refreshHistory();
   }, [refreshHistory]);
 
+  const setEpisodesWatched = useCallback(async (inputs: ProgressInput[], watched: boolean): Promise<void> => {
+    await api().setEpisodesWatched(inputs, watched);
+    await refreshHistory();
+  }, [refreshHistory]);
+
   const markUpdatesSeen = useCallback(async (mangaId?: string): Promise<UpdatesFeed | null> => {
     try {
       const feed = await api().markUpdatesSeen(mangaId);
       setUpdates(feed);
+      notifyNewChapters(feed);
       return feed;
     } catch {
       return null;
     }
-  }, []);
+  }, [notifyNewChapters]);
 
   const reloadAfterImport = useCallback(async () => {
     await applyBootstrap();
@@ -672,6 +781,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       mangaFavorites,
       mangaHistory,
       mangaProgress,
+      downloads,
       updates,
       updateCheck,
       updateBusy,
@@ -695,6 +805,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refreshMangaFavorites,
       refreshMangaHistory,
       refreshMangaProgress,
+      refreshDownloads,
       refreshUpdates,
       markUpdatesSeen,
       toggleFavorite,
@@ -703,6 +814,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saveMangaProgress,
       setMangaChapterRead,
       setEpisodeWatched,
+      setEpisodesWatched,
       reloadAfterImport,
       removeHistory,
       removeMangaHistory,
@@ -713,11 +825,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       ready, fatalError, mode, profile, settings, autostart, userDataPath, toasts, authNotice, libraryLoading, libraryError,
-      history, favorites, searchHistory, mangaFavorites, mangaHistory, mangaProgress, updates, updateCheck, updateBusy,
+      history, favorites, searchHistory, mangaFavorites, mangaHistory, mangaProgress, downloads, updates, updateCheck, updateBusy,
       updateServer, updateInstall, checkForUpdates, installUpdate, showToast, dismissToast, login,
       register, logout, updateSettings, resetSettings, toggleSidebar, refreshLibrary, refreshHistory, refreshFavorites,
-      refreshSearchHistory, refreshMangaFavorites, refreshMangaHistory, refreshMangaProgress, refreshUpdates, markUpdatesSeen,
-      toggleFavorite, toggleMangaFavorite, saveProgress, saveMangaProgress, setMangaChapterRead, setEpisodeWatched,
+      refreshSearchHistory, refreshMangaFavorites, refreshMangaHistory, refreshMangaProgress, refreshDownloads, refreshUpdates, markUpdatesSeen,
+      toggleFavorite, toggleMangaFavorite, saveProgress, saveMangaProgress, setMangaChapterRead, setEpisodeWatched, setEpisodesWatched,
       reloadAfterImport, removeHistory, removeMangaHistory, clearHistory, clearSearchHistory, setAutostart, clearCache,
     ],
   );

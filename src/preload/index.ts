@@ -1,16 +1,22 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type {
   AnimeCard,
   AnimeDetailResponse,
+  AnimeIntroRange,
   AppApi,
   AuthResult,
+  BackupFileInfo,
   BackupResult,
   Bootstrap,
   CatalogParams,
   CatalogResponse,
   Category,
   ContentPref,
+  DesktopNotificationInput,
+  DownloadItem,
+  DownloadRequest,
   EpisodesResponse,
+  ExternalPlayerInfo,
   HistoryEntry,
   HomeFeed,
   LoginInput,
@@ -26,11 +32,18 @@ import type {
   MangaReaderChapter,
   MangaSearchParams,
   MangaSearchResponse,
+  MediaCommand,
+  MediaState,
+  MiniPlayerRequest,
+  NavCommand,
+  OpenExternalPlayerInput,
   ProgressInput,
   RegisterInput,
   SearchParams,
   SearchResponse,
   Settings,
+  StorageCategoryId,
+  StorageUsage,
   StreamInfo,
   SubtitleTrack,
   UpdateCheckResult,
@@ -44,6 +57,16 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   const err = new Error(res?.error?.message || 'Ocorreu um erro inesperado.') as Error & { code?: string };
   if (res?.error?.code) err.code = res.error.code;
   throw err;
+}
+
+function onEvent<T extends unknown[]>(channel: string, callback: (...args: T) => void): () => void {
+  const listener = (_event: IpcRendererEvent, ...args: unknown[]): void => {
+    callback(...(args as T));
+  };
+  ipcRenderer.on(channel, listener);
+  return () => {
+    ipcRenderer.removeListener(channel, listener);
+  };
 }
 
 const api: AppApi = {
@@ -77,12 +100,41 @@ const api: AppApi = {
   getUpdates: (opts?: { refresh?: boolean }) => invoke<UpdatesFeed>('content:updates', opts),
   markUpdatesSeen: (mangaId?: string) => invoke<UpdatesFeed>('content:markUpdatesSeen', mangaId),
 
-  getAnimeIntros: () => invoke<Record<string, number>>('user:animeIntros'),
-  setAnimeIntro: (animeId: string, seconds: number | null) => invoke<Record<string, number>>('user:setAnimeIntro', animeId, seconds),
+  getAnimeIntros: () => invoke<Record<string, AnimeIntroRange>>('user:animeIntros'),
+  setAnimeIntro: (animeId: string, range: AnimeIntroRange | null) =>
+    invoke<Record<string, AnimeIntroRange>>('user:setAnimeIntro', animeId, range),
   saveContentPref: (animeId: string, pref: ContentPref) => invoke<void>('user:saveContentPref', animeId, pref),
   setEpisodeWatched: (input: ProgressInput, watched: boolean) => invoke<void>('user:setEpisodeWatched', input, watched),
+  setEpisodesWatched: (inputs: ProgressInput[], watched: boolean) =>
+    invoke<void>('user:setEpisodesWatched', inputs, watched),
   exportBackup: (filePath?: string) => invoke<BackupResult>('user:exportBackup', filePath),
   importBackup: (filePath?: string) => invoke<BackupResult>('user:importBackup', filePath),
+  listBackups: () => invoke<BackupFileInfo[]>('user:listBackups'),
+  createBackupNow: () => invoke<BackupFileInfo>('user:createBackupNow'),
+
+  getDownloads: () => invoke<DownloadItem[]>('downloads:get'),
+  startDownload: (input: DownloadRequest) => invoke<DownloadItem>('downloads:start', input),
+  cancelDownload: (episodeId: string) => invoke<void>('downloads:cancel', episodeId),
+  retryDownload: (episodeId: string) => invoke<void>('downloads:retry', episodeId),
+  removeDownload: (episodeId: string) => invoke<void>('downloads:remove', episodeId),
+  onDownloadsChanged: (callback: (items: DownloadItem[]) => void) =>
+    onEvent<[DownloadItem[]]>('app:downloads-changed', callback),
+
+  getStorageUsage: () => invoke<StorageUsage>('storage:get'),
+  clearStorage: (category: StorageCategoryId) => invoke<StorageUsage>('storage:clear', category),
+
+  getExternalPlayers: () => invoke<ExternalPlayerInfo[]>('players:list'),
+  openExternalPlayer: (input: OpenExternalPlayerInput) => invoke<void>('players:open', input),
+
+  openMiniPlayer: (input: MiniPlayerRequest) => invoke<void>('app:openMiniPlayer', input),
+  closeMiniPlayer: () => invoke<void>('app:closeMiniPlayer'),
+  showMainWindow: () => invoke<void>('app:showMainWindow'),
+  showNotification: (input: DesktopNotificationInput) => invoke<void>('app:showNotification', input),
+  setMediaState: (state: MediaState | null) => invoke<void>('media:updateState', state),
+  onNavigate: (callback: (command: NavCommand) => void) => onEvent<[NavCommand]>('app:navigate', callback),
+  onOpenRoute: (callback: (route: string) => void) => onEvent<[string]>('app:open-route', callback),
+  onMediaCommand: (callback: (command: MediaCommand) => void) => onEvent<[MediaCommand]>('app:media-command', callback),
+
   checkForUpdates: () => invoke<UpdateCheckResult>('system:checkUpdates'),
   getUpdateInstallState: () => invoke<UpdateInstallState>('system:getUpdateInstallState'),
   installUpdate: () => invoke<UpdateInstallState>('system:installUpdate'),

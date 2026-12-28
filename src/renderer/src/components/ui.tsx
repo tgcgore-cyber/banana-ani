@@ -253,6 +253,19 @@ export function Toasts() {
             {t.kind === 'success' ? <CheckCircle2 size={18} /> : t.kind === 'error' ? <XCircle size={18} /> : <Info size={18} />}
           </span>
           <span className="toast-msg">{t.message}</span>
+          {t.action && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => {
+                const action = t.action;
+                dismissToast(t.id);
+                action?.onClick();
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
           <button type="button" className="toast-close" onClick={() => dismissToast(t.id)} aria-label="Fechar aviso">
             <X size={15} />
           </button>

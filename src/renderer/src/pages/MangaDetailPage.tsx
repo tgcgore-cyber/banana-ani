@@ -18,6 +18,7 @@ import type { MangaChapter, MangaDetail } from '@shared/types';
 import { filterChapters, sortChapters } from '@shared/chapters';
 import { api, errMsg } from '../api';
 import { useApp } from '../state/AppContext';
+import { useVirtualList } from '../lib/virtual';
 import { ErrorState, InfoPill, LazyImage, Skeleton, Spinner } from '../components/ui';
 
 function chapterRoute(mangaId: string, chapterId: string, page = 0): string {
@@ -101,6 +102,19 @@ export default function MangaDetailPage() {
   );
   const readSet = useMemo(() => new Set(readIds), [readIds]);
   const readCount = chapters.reduce((acc, ch) => acc + (readSet.has(ch.id) ? 1 : 0), 0);
+
+  // Virtualiza a lista quando o mangá tem muitos capítulos (mantém rolagem fluida).
+  const chapterList = useVirtualList({
+    itemCount: visibleChapters.length,
+    estimateRowHeight: 64,
+    gap: 6,
+    threshold: 60,
+  });
+  const chapterScrollRef = chapterList.scrollRef;
+
+  useEffect(() => {
+    chapterScrollRef.current?.scrollTo({ top: 0 });
+  }, [chapterQuery, chapterOrder, mangaId, chapterScrollRef]);
 
   const handleToggleFavorite = useCallback(async () => {
     if (!data || favBusy) return;
@@ -407,8 +421,19 @@ export default function MangaDetailPage() {
 
           {chapters.length > 0 ? (
             visibleChapters.length > 0 ? (
-              <div className="manga-chapters-list" data-testid="manga-chapters">
-                {visibleChapters.map((ch, index) => {
+              <div
+                ref={chapterList.scrollRef}
+                className={`manga-chapters-list ${chapterList.virtualized ? 'is-virtual' : ''}`}
+                data-testid="manga-chapters"
+                data-virtualized={chapterList.virtualized ? 'true' : 'false'}
+                style={
+                  chapterList.virtualized
+                    ? { paddingTop: chapterList.paddingTop, paddingBottom: chapterList.paddingBottom }
+                    : undefined
+                }
+              >
+                {visibleChapters.slice(chapterList.startIndex, chapterList.endIndex).map((ch, sliceIndex) => {
+                  const index = chapterList.startIndex + sliceIndex;
                   const meta = [ch.sourceName, ch.date, ch.scanlator].filter(Boolean).join(' · ');
                   const isRead = readSet.has(ch.id);
                   return (

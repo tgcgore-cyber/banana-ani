@@ -167,9 +167,10 @@ export async function startMockApi() {
     requests: [],
     mediaRequests: [],
     failOnce: new Map(),
+    delays: [],
     validToken: 'mock-token-banana-ani',
     user: { uuid: 'user-mock-1', user_name: 'Testador', user_email: 'teste@exemplo.test', user_profile_picture: '', bio: 'Conta de teste automatizado' },
-    updateManifest: { version: '1.4.5', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' },
+    updateManifest: { version: '1.5.0', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' },
   };
   let base = '';
 
@@ -181,6 +182,15 @@ export async function startMockApi() {
     if (left <= 1) state.failOnce.delete(failKey);
     else state.failOnce.set(failKey, left - 1);
     return true;
+  };
+
+  /** Consome um atraso simulado para a mídia (prefixo do caminho) e devolve os ms a aguardar. */
+  const consumeDelay = (p) => {
+    const entry = state.delays.find((d) => p === d.prefix || p.startsWith(d.prefix));
+    if (!entry) return 0;
+    if (entry.left <= 1) state.delays.splice(state.delays.indexOf(entry), 1);
+    else entry.left -= 1;
+    return entry.ms;
   };
 
   const url = (p) => `${base}${p}`;
@@ -510,8 +520,11 @@ export async function startMockApi() {
   }
 
   // ------------------------------ Arquivos de mídia -------------------------
-  function handleMedia(req, res, pathname) {
+  async function handleMedia(req, res, pathname) {
     state.mediaRequests.push(pathname);
+    const delayMs = consumeDelay(pathname);
+    if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    if (res.destroyed || res.writableEnded) return;
     if (consumeFail(pathname)) {
       return send(res, 500, 'falha simulada de mídia', { 'Content-Type': 'text/plain; charset=utf-8' });
     }
@@ -569,7 +582,7 @@ export async function startMockApi() {
         if (consumeFail(pathname)) return json(res, 500, { message: 'Falha simulada pelo servidor de testes.' });
         return handleMangaDexImage(res, pathname);
       }
-      if (pathname.startsWith('/media/')) return handleMedia(req, res, pathname);
+      if (pathname.startsWith('/media/')) return await handleMedia(req, res, pathname);
       const body = ['POST', 'PUT', 'PATCH'].includes(req.method || '') ? await readBody(req) : {};
       return await handleApi(req, res, pathname, u.searchParams, body);
     } catch (err) {
@@ -599,8 +612,41 @@ export async function startMockApi() {
       if (Number(chapter.source) === 2) registerMangaDexChapter(chapter);
       return chapter;
     },
-    /** Limpa contadores e estado mutável (favoritos, recents, requisições). */
-    reset() { state.favorites.clear(); state.recentsPosts.length = 0; state.requests.length = 0; state.mediaRequests.length = 0; state.failOnce.clear(); },
+    /** Adiciona uma temporada (e seus episódios) ao anime em memória, encadeando o "próximo". */
+    addSeason(animeId, season, episodes = []) {
+      const id = String(animeId);
+      const a = ANIMES[id];
+      if (!a) throw new Error(`Anime ${id} não existe no mock.`);
+      const sid = String(season.id);
+      if (SEASONS[sid]) throw new Error(`Temporada ${sid} já existe no mock.`);
+      const entry = { id: sid, name: season.name || `T${a.seasons.length + 1}`, dubbed: !!season.dubbed };
+      a.seasons.push(entry);
+      SEASONS[sid] = { ...entry, animeId: id };
+      const added = [];
+      for (let i = 0; i < episodes.length; i += 1) {
+        const raw = episodes[i];
+        const eid = String(raw.id);
+        if (EPISODES[eid]) throw new Error(`Episódio ${eid} já existe no mock.`);
+        const full = {
+          id: eid,
+          animeId: id,
+          seasonId: sid,
+          number: raw.number ?? i + 1,
+          title: raw.title || `Episódio ${raw.number ?? i + 1}`,
+          minutes: raw.minutes ?? 24,
+          kind: raw.kind || 'direct',
+        };
+        EPISODES[eid] = full;
+        added.push(full);
+      }
+      for (let i = 0; i < added.length - 1; i += 1) NEXT[added[i].id] = added[i + 1].id;
+      a.episodes = Object.values(EPISODES).filter((e) => e.animeId === id).length;
+      return { season: SEASONS[sid], episodes: added };
+    },
+    /** Faz a mídia cujo caminho comece com `prefix` demorar `ms` antes de responder (para testes de cancelamento/progresso). */
+    delay(prefix, ms, times = 1) { state.delays.push({ prefix, ms, left: times }); },
+    /** Limpa contadores e estado mutável (favoritos, recents, requisições, falhas e atrasos). */
+    reset() { state.favorites.clear(); state.recentsPosts.length = 0; state.requests.length = 0; state.mediaRequests.length = 0; state.failOnce.clear(); state.delays.length = 0; },
     close: () => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections?.(); }),
   };
 }

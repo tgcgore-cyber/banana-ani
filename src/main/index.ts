@@ -1,7 +1,8 @@
 import { app, BrowserWindow, Menu, protocol, screen, session, shell } from 'electron';
 import path from 'node:path';
-import { iconPath } from './paths';
+import { iconPath, windowIconPath } from './paths';
 import { AppService } from './service';
+import { DesktopIntegration } from './desktop';
 import { registerIpc } from './ipc';
 import { handleMediaProtocol } from './mediaCache';
 import { startRendererServer, type RendererServer } from './rendererServer';
@@ -22,7 +23,14 @@ if (process.env.BANANAANI_USER_DATA) {
 }
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-app.setAppUserModelId('com.bananaani.pc');
+// Em desenvolvimento, o processo é o electron.exe: usar o mesmo AUMID da cópia
+// instalada faria o Windows associar "com.bananaani.pc" ao ícone padrão do
+// Electron (e contaminar o cache de ícones). O AUMID estável fica só no pacote.
+if (process.platform === 'win32') {
+  app.setAppUserModelId(app.isPackaged ? 'com.bananaani.pc' : 'com.bananaani.pc.dev');
+} else {
+  app.setAppUserModelId('com.bananaani.pc');
+}
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -31,10 +39,25 @@ if (!gotLock) {
 
 let mainWindow: BrowserWindow | null = null;
 let service: AppService | null = null;
+let desktop: DesktopIntegration | null = null;
 let rendererServer: RendererServer | null = null;
 let rendererEntryUrl = '';
 let rendererOrigin = '';
 const isDev = !app.isPackaged && !!process.env.ELECTRON_RENDERER_URL;
+
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function rendererBaseUrl(): string {
+  return isDev ? process.env.ELECTRON_RENDERER_URL || '' : rendererEntryUrl;
+}
 
 interface SavedBounds {
   x: number;
@@ -102,7 +125,7 @@ function createWindow(): void {
     show: false,
     backgroundColor: '#0c0d0f',
     title: 'Banana Ani',
-    icon: iconPath(),
+    icon: windowIconPath(),
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#0c0d0f', symbolColor: '#f1f2f4', height: 40 },
     autoHideMenuBar: true,
@@ -136,12 +159,34 @@ function createWindow(): void {
   win.on('move', scheduleSave);
   win.on('maximize', scheduleSave);
   win.on('unmaximize', scheduleSave);
-  win.on('close', () => {
-    if (saveTimer) clearTimeout(saveTimer);
+  win.on('close', (event) => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    if (desktop?.shouldHideToTray()) {
+      // Mantém o app (e o monitoramento) rodando na bandeja do sistema.
+      event.preventDefault();
+      win.hide();
+      return;
+    }
     persistBounds(win);
+  });
+  win.on('minimize', () => {
+    if (desktop?.shouldHideToTray()) {
+      win.hide();
+    }
   });
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
+  });
+  // Botões voltar/avançar do mouse (Windows/Linux) viram navegação no histórico do app.
+  win.on('app-command', (_event, command) => {
+    if (command === 'browser-backward') {
+      win.webContents.send('app:navigate', { action: 'back' });
+    } else if (command === 'browser-forward') {
+      win.webContents.send('app:navigate', { action: 'forward' });
+    }
   });
 
   // Links externos abrem no navegador padrão; a janela do app não navega para fora.
@@ -189,18 +234,29 @@ function createWindow(): void {
 }
 
 app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-  }
+  showMainWindow();
 });
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
-  protocol.handle('banana-media', handleMediaProtocol);
   service = new AppService();
-  registerIpc(service);
+  desktop = new DesktopIntegration({
+    service,
+    getMainWindow: () => mainWindow,
+    rendererUrl: rendererBaseUrl,
+    preloadPath: path.join(__dirname, '../preload/index.js'),
+    iconPath: iconPath(),
+    windowIconPath: windowIconPath(),
+    showMainWindow,
+    quitApp: () => {
+      desktop?.markQuitting();
+      app.quit();
+    },
+  });
+  protocol.handle('banana-media', (request) =>
+    handleMediaProtocol(request, (episodeId) => service?.getOfflineMedia(episodeId) ?? null),
+  );
+  registerIpc(service, desktop);
 
   if (isDev) {
     rendererOrigin = new URL(process.env.ELECTRON_RENDERER_URL as string).origin;
@@ -218,7 +274,8 @@ app.whenReady().then(async () => {
   createWindow();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+    else showMainWindow();
   });
 }).catch((err) => {
   console.error('[main] falha fatal na inicialização:', err);
@@ -226,11 +283,18 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => {
-  app.quit();
+  if (!desktop?.shouldKeepAlive()) app.quit();
 });
 
 app.on('before-quit', () => {
+  desktop?.markQuitting();
   if (mainWindow && !mainWindow.isDestroyed()) persistBounds(mainWindow);
+  try {
+    desktop?.dispose();
+  } catch {
+    /* ignore */
+  }
+  desktop = null;
   try {
     service?.dispose();
   } catch {

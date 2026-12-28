@@ -1,16 +1,19 @@
-# Testes e QA — Banana Ani 1.4.5
+# Testes e QA — Banana Ani 1.5.0
 
 Este documento descreve as suítes automatizadas, o que cada uma cobre, como reproduzir e onde ficam os artefatos. Nenhum teste usa credenciais reais: o E2E, o QA visual e o smoke usam a API oficial simulada em `tests/mockApi.mjs` com o token falso `mock-token-banana-ani`.
 
 ## 1. Estratégia e resultados
 
-| Suíte | Comando | Resultado 1.4.5 | Duração |
+| Suíte | Comando | Resultado | Duração |
 | --- | --- | --- | --- |
 | Typecheck | `npm run typecheck` | PASS | — |
-| Testes unitários (`node:test`) | `npm run test:unit` | **65/65** | ~3,0 s |
-| E2E funcional (API simulada) | `npm run test:e2e` | **963/963** em 27 grupos | 126,1 s |
-| QA visual, DPI e acessibilidade | `npm run test:visual` | **336/336** em 5 perfis | 55,4 s |
-| Smoke do executável empacotado | `npm run test:installed` | **21/21** | — |
+| Build | `npm run build` | PASS | ~8 s |
+| Testes unitários (`node:test`) | `npm run test:unit` | **68/68** | ~1,5 s |
+| E2E funcional (API simulada) | `npm run test:e2e` | **1347/1347** em 36 grupos | 174,3 s |
+| QA visual, DPI e acessibilidade | `npm run test:visual` | **336/336** em 5 perfis (build 1.5.0) | 56,3 s |
+| Smoke do executável empacotado | `npm run test:installed` | **21/21** (pacote 1.5.0) | — |
+
+> Os resultados acima foram obtidos no código e no pacote da versão 1.5.0; o instalador e os artefatos públicos da release 1.4.5 foram preservados sem alteração.
 
 Artefatos gerados (locais, fora do Git):
 - `%TEMP%\opencode\e2e\` — `e2e_result.json`, `e2e_logs.json` e capturas (`shots/`), além de `run\userdata` (sessão e dados usados pelo smoke);
@@ -27,7 +30,7 @@ npm run test:unit
 # equivalente: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/unit/ts-loader.mjs --test tests/unit/
 ```
 
-São **65 testes** em 10 arquivos:
+São **68 testes** em 10 arquivos:
 
 | Arquivo | Testes | Cobertura |
 | --- | ---: | --- |
@@ -35,9 +38,9 @@ São **65 testes** em 10 arquivos:
 | `tests/unit/chapters.test.mjs` | 6 | Extração de número do capítulo, filtro por título/número/scanlator, ordenação crescente/decrescente e detecção de capítulos novos com linha de base (`findNewChapters`) |
 | `tests/unit/version.test.mjs` | 13 | Parsing/comparação semver; `parseUpdateManifest` (versão, notas ≤ 2000, `sha256`/`size` válidos, rejeição de manifesto inválido); `isSha256Hex`, `isLoopbackHost`, `isSecureUpdateUrl`; `autoUpdateUnavailableReason` (só cópia instalada no Windows com URL segura e SHA-256); `installerFileName`/`buildInstallerArgs` (`/NOCLOSEAPPLICATIONS`, `/RELAUNCH=1`, sem `/CLOSEAPPLICATIONS`); `resolveUpdateUrl`; `updateServerUrlError`/`normalizeUpdateServerUrl` (HTTPS ou HTTP só em loopback, sem credenciais); `resolveUpdateServer` (ambiente > Configurações > build) |
 | `tests/unit/subtitles.test.mjs` | 6 | Conversão SRT → WebVTT (timestamps longos/curtos, BOM/CRLF, cue vazio) e validação de nomes `.srt`/`.vtt` |
-| `tests/unit/backup.test.mjs` | 8 | Payload `Banana Ani`/`bananaani-backup` sem token/sessão, sanitização, ida e volta, rejeição de arquivos inválidos, normalização na importação e **aceitação do backup legado `TomaPC`/`tomapc-backup` com normalização para o cabeçalho novo** |
+| `tests/unit/backup.test.mjs` | 8 | Payload `Banana Ani`/`bananaani-backup` sem token/sessão, sanitização (incluindo intervalos de abertura e novos campos de configurações), ida e volta, rejeição de arquivos inválidos, normalização na importação e **aceitação do backup legado `TomaPC`/`tomapc-backup` com normalização para o cabeçalho novo** |
 | `tests/unit/mergeHistory.test.mjs` | 4 | Mesclagem do histórico mantendo o item mais recente por episódio, sem mutar as entradas |
-| `tests/unit/intro.test.mjs` | 4 | Duração da abertura por anime com fallback global, limites de 5–300 s e formatação `M:SS` |
+| `tests/unit/intro.test.mjs` | 7 | Intervalo de abertura `{ start, end }` (limites 0–599 s/1–600 s e mínimo de 1 s), aceitação do formato legado numérico 5–300 s (`{ start: 0, end }`), rejeição de intervalos invertidos/inválidos, `introLength`/`formatIntroRange` (travessão `–`), `canSkipIntro` apenas dentro do intervalo (fim limitado à duração do vídeo) e formatação `M:SS` |
 | `tests/unit/updateSchedule.test.mjs` | 2 | Constantes de agendamento (atraso inicial e intervalos positivos) e `shouldRunScheduledCheck` respeitando o intervalo mínimo |
 | `tests/unit/updater.test.mjs` | 9 | `UpdateManager` com servidor HTTP local em loopback e `spawn` injetado: download `.part`, verificação de tamanho/SHA-256 em tempo constante, renomeação para `BananaAni-Setup-<versão>.exe`, fases (`downloading`/`verifying`/`ready`/`installing`), `attempt.json`, espera do evento `spawn`, fechamento do app e execução do instalador; hash/tamanho divergentes descartam o `.part`; erro assíncrono de spawn mantém o app aberto e remove `attempt.json`; timeout; cooldown de 2 h e `startManual`; `dispose()`; `isInstalledCopy` pelo marcador `bananaani-install.json` |
 | `tests/unit/update-server.test.mjs` | 7 | Validação de versão, nome `BananaAni-Setup-<versão>.exe`, base pública e registro interno; `publishRelease` copia com SHA-256/tamanho e grava `latest.json` atomicamente; rejeição de entradas inválidas sem corromper publicação existente; opções/ambiente (`resolveServerOptions` exige base pública fora do loopback); `createUpdateServer` recusa host público sem URL pública; servidor HTTP real em porta aleatória: `/health` (`service: "banana-ani-update-server"`), `/latest.json`, `/` com escape de HTML, download completo, `HEAD`, `Range`/`416`, `ETag`/`304`, `405`, bloqueio de travessia de caminho, `BANANAANI_PUBLIC_BASE_URL` no manifesto e `503`/`500` com registro corrompido |
@@ -72,16 +75,16 @@ Os testes não dependem de build (`out/`) nem de janela Electron.
 
 - **30 animes:** 101 Aventura Estelar, 102 Batalha HLS, 103 Comédia na Escola, 104 Drama Perdido e 26 itens de preenchimento (901–926).
 - **Mangás no mock:** 3 obras — 501 Crônica do Vento (`source=4`, Tomato Animes), 502 Escola Mágica (`source=2`, MangaDex) e 503 Lâmina Silenciosa (`source=1`, NineManga BR com `sourceUrl` externa). O feed `/v2/manga/feed` tem 2 fileiras e devolve 4 cartões (501 aparece em “Os mais lidos” e “Recomendados”, ao lado de 503 e 502).
-- **Episódios:** 1011/1012 (T1 de 101), 1021 (T2 dublada), 2011/2012 (102, HLS), 3012 (102, sem fonte → indisponível), 4011 (104).
+- **Episódios:** 1011/1012 (T1 de 101), 1021 (T2 dublada), 2011/2012 (102, HLS), 3012 (102, sem fonte → indisponível), 4011 (104). Durante o E2E, `mock.addSeason()` adiciona a temporada longa 4102 ao anime 104 com 45 episódios (104001–104045) para testar a virtualização.
 - **Mídia:** `tests/fixtures/media/ep1.mp4` (640×360, H.264/AAC, ~16 s) e HLS `fhd` (960×540) / `mhd` (640×360) em `tests/fixtures/media/hls/`.
 - **Legenda:** `tests/fixtures/subtitles/legenda_teste.srt` com “Legenda de teste do Banana Ani” (cue 0–59:59) e “Segunda linha de legenda para validar o overlay” (2,0–4,5 s).
-- **Capítulos e páginas:** `GET /manga/chapters/query/:id` (exige `Authorization: Bearer mock-token-banana-ani`); 501 → 2 capítulos Tomato (`source=4`); 502 → 2 capítulos MangaDex (`source=2` com UUID em `source_url`); 503 → 1 capítulo NineManga BR. Durante o E2E, `mock.addChapter()` acrescenta capítulos em memória (ex.: 50203, 50204, 50103). Páginas Tomato: `GET /manga/pages/query/:chapter` autenticado, 3 `page_url` SVG por capítulo. MangaDex: `GET /at-home/server/:uuid` → `{ baseUrl, chapter: { hash, data[] } }` com 3 arquivos SVG em `/data/:hash/:file`.
-- **Manifesto de atualização:** `GET /update/manifest.json` (`state.updateManifest` mutável). O padrão é `{ version: '1.4.5', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' }` (igual à versão atual, sem banner). Os cenários de versão nova do grupo W usam `1.5.0`. `POST /update/manifest-500` e `failOnce()` simulam falha HTTP 500.
-- **Estado inspecionável:** `favorites`, `recentsPosts`, `requests`, `mediaRequests` (para comprovar cache local), `failOnce(prefixo, vezes)`, `addChapter`, `updateManifest`, `reset()` e `close()`; usuário de teste `Testador`.
+- **Capítulos e páginas:** `GET /manga/chapters/query/:id` (exige `Authorization: Bearer mock-token-banana-ani`); 501 → 2 capítulos Tomato (`source=4`); 502 → 2 capítulos MangaDex (`source=2` com UUID em `source_url`); 503 → 1 capítulo NineManga BR. Durante o E2E, `mock.addChapter()` acrescenta capítulos em memória (ex.: 50203, 50204, 50103 e mais 60 capítulos ao 503, totalizando 61 para a lista virtualizada). Páginas Tomato: `GET /manga/pages/query/:chapter` autenticado, 3 `page_url` SVG por capítulo. MangaDex: `GET /at-home/server/:uuid` → `{ baseUrl, chapter: { hash, data[] } }` com 3 arquivos SVG em `/data/:hash/:file`.
+- **Manifesto de atualização:** `GET /update/manifest.json` (`state.updateManifest` mutável). O padrão é `{ version: '1.5.0', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' }` (igual à versão atual do app, sem banner). Os cenários de versão nova do grupo W e o `settings-updates` do QA visual usam `1.6.0`. `POST /update/manifest-500` e `failOnce()` simulam falha HTTP 500.
+- **Estado inspecionável:** `favorites`, `recentsPosts`, `requests`, `mediaRequests` (para comprovar cache local), `failOnce(prefixo, vezes)`, `delay(prefixo, ms, vezes)` (atrasa mídia para testar progresso/cancelamento de download), `addChapter`, `addSeason`, `updateManifest`, `reset()` e `close()`; usuário de teste `Testador`.
 
 O mock simula 5xx uma vez (`consumeFail` por prefixo de caminho) para validar mensagens amigáveis e retry em feed de mangás, capítulos, páginas Tomato, `at-home`/imagens MangaDex, mídia HLS, episódios, stream e endpoint de atualizações. Endpoints de capítulos/páginas Tomato validam `Authorization` e respondem 403 sem token, como a API real. O E2E não automatiza login nem hCaptcha nem usa credenciais reais.
 
-### 3.3 Cobertura por grupo (27 grupos, 963 verificações)
+### 3.3 Cobertura por grupo (36 grupos, 1347 verificações)
 
 | Grupo | Checks | Principais validações |
 | --- | ---: | --- |
@@ -102,23 +105,33 @@ O mock simula 5xx uma vez (`consumeFail` por prefixo de caminho) para validar me
 | K — Home/recents | 20 | Continuar assistindo com 3 animes e um cartão por anime (`4011,2012,1021`; 2012 escolhido em vez de 2011, o mais recente no histórico), retomada de 1021, salvamento, `POST /v2/anime/recents` (debounce 6 s), `recents`/`current_watching` 3 itens com ordem/chaves/inteiros, sem vazamento de token |
 | L — Histórico | 24 | 6 itens, filtros concluído/andamento/todos, busca, remover 4011, refresh, modal limpar, cancelar e Escape |
 | M — Perfil | 14 | Nome, estatísticas, diagnóstico copiado sem token/Bearer e com modo live, histórico, favoritos, **servidor de atualizações em uso**, `BANANAANI_UPDATE_URL` no diagnóstico, toast de cópia, pasta de dados e site oficial |
-| N — Configurações | 63 | 6 seções, 10 atalhos, 6 cores (incluindo `accent-banana` e `#ffd43b`), reduzir animações, sidebar, qualidade, volume 55/80%, delay 3 s, “Pular abertura”, duração em 5 s, legendas, gravação de atalhos (K, conflito, Escape, Backspace, ↑), reset cancelado, limpar cache, pasta, continuar assistindo on/off e snapshot final |
-| O — Fechar/reabrir | 48 | Novo processo restaura home, 2 animes em continuar assistindo (`1021,2012`), badge, snapshot, favoritos, histórico, 1012 concluído, 1021 retomável, ação “Pular abertura” (+0:05) na barra inferior, HUD “Abertura pulada (+0:05)” sem encerrar o episódio, persistência da cor banana e das configurações, restaurar atalhos |
-| P — SQLite/segurança | 23 | Leitura direta de `banana-ani.db`: histórico, percentuais/posições, favoritos, settings (incluindo `accent: 'banana'`, `skipIntroEnabled`, `introDuration`), `catalog_index` (30/3), `catalog_sync`; `session.json` cifrado; posts de recentes sem vazamento |
-| Q — Biblioteca de mangás e leitor | 119 | “Continuar lendo” (501/502), “Seus gêneros” (chip Ação → catálogo), badge de atualizações separado; leitor nos modos rolagem/única/dupla, zoom 100→110→100%, indicador de páginas, marcar/desmarcar capítulos lidos, contadores, CTA “Reler/Continuar”, busca/ordenação de capítulos, favoritar/desfavoritar mangás; Favoritos com abas Animes/Mangás; Histórico com abas; auto-avançar 50201→50202; preferências do leitor em `bananaani:mangaReaderPrefs:v1` |
-| R — Player avançado | 63 | Cabeçalho “1 de 3 assistidos”, relacionados (102), marcar/desmarcar 1012, abertura por anime (global 5 s → 12 s no 101 → restaurar), preferência de qualidade por conteúdo (`content_prefs`), reconexão automática HLS (duas falhas 5xx + HUD, retry sem overlay), legenda `.srt` por arrastar e soltar e arquivo inválido mantendo a legenda anterior; legenda local permanece no episódio seguinte (2012 em 720p) |
-| S — Backup e restauração | 36 | Exportação JSON com `app: 'Banana Ani'`, `kind: 'bananaani-backup'`, versão 1, histórico 5, favoritos, mangás, progresso, histórico de mangás, lidos, `contentPrefs`, configurações e **sem token/sessão/Bearer**; importação de backup mutado (acento esmeralda, reduzir animações, favoritos mesclados 101+103, mangás, progresso, episódio importado, lidos); backup inválido mostra “não é um backup do Banana Ani” e preserva dados; retorno ao acento banana e às configurações finais |
+| N — Configurações | 84 | 6 seções, 10 atalhos, 6 cores (incluindo `accent-banana` e `#ffd43b`), reduzir animações, sidebar, qualidade, volume 55/80%, delay 3 s, “Pular abertura”, “Pular automaticamente”, ausência da duração global, player externo (`auto`/`vlc`/`mpv`), legendas, gravação de atalhos (K, conflito, Escape, Backspace, ↑), reset cancelado, limpar cache, pasta, toggles de bandeja/notificações/última tela/backup automático (frequência), continuar assistindo on/off e snapshot final; notificações nativas começam desligadas |
+| O — Fechar/reabrir | 53 | Novo processo reabre na última tela salva (`/configuracoes`) e volta à home, restaura 2 animes em continuar assistindo (`1021,2012`), badge, snapshot, favoritos, histórico, 1012 concluído, 1021 retomável; sem abertura configurada o botão “Pular abertura” não aparece; atalho personalizado K pausa/retoma e Espaço deixa de pausar; persistência de cor banana, configurações novas (auto-skip, player externo, bandeja, notificações nativas desligadas por padrão, lembrar tela, backup automático, continuar assistindo) e atalhos restaurados |
+| P — SQLite/segurança | 23 | Leitura direta de `banana-ani.db`: histórico, percentuais/posições, favoritos, settings (incluindo `accent: 'banana'`, `skipIntroEnabled`, `autoSkipIntro`, `desktopNotifications: false`, integração desktop, player externo e backup automático), `catalog_index` (30/3), `catalog_sync`; `session.json` cifrado; posts de recentes sem vazamento |
+| Q — Biblioteca de mangás e leitor | 123 | “Continuar lendo” (501/502), “Seus gêneros” (chip Ação → catálogo), badge de atualizações separado; leitor nos modos rolagem/única/dupla, zoom 100→110→100%, indicador de páginas, marcar/desmarcar capítulos lidos, contadores, CTA “Reler/Continuar”, busca/ordenação de capítulos, favoritar/desfavoritar mangás; Favoritos com abas Animes/Mangás; Histórico com abas; auto-avançar 50201→50202; preferências do leitor em `bananaani:mangaReaderPrefs:v1` |
+| R — Player avançado | 80 | Cabeçalho “1 de 3 assistidos”, relacionados (102), marcar/desmarcar 1012, abertura por anime (intervalo `{start,end}` 1–12 s, validação de intervalo inválido, botão dentro do intervalo, desaparece após o fim, HUD, toast com Desfazer e restauração de posição, remoção da abertura, ausência de botão sem configuração), preferência de qualidade por conteúdo (`content_prefs`), reconexão automática HLS (duas falhas 5xx + HUD, retry sem overlay), legenda `.srt` por arrastar e soltar e arquivo inválido mantendo a legenda anterior; legenda local permanece no episódio seguinte (2012 em 720p) |
+| S — Backup e restauração | 50 | Exportação JSON com `app: 'Banana Ani'`, `kind: 'bananaani-backup'`, versão 1, histórico 5, favoritos, mangás, progresso, histórico de mangás, lidos, `contentPrefs`, configurações e **sem token/sessão/Bearer**; importação de backup mutado (acento esmeralda, reduzir animações, favoritos mesclados 101+103, mangás, progresso, episódio importado, lidos); backup inválido mostra “não é um backup do Banana Ani” e preserva dados; retorno ao acento banana e às configurações finais; backup automático inicial e manual em `<userData>/backups`, lista ordenada, restauração pela interface com diálogo, preservação de dados e backups existentes |
 | T — Atualizações de mangás | 50 | Item Atualizações abre `#/atualizacoes`; verificação encontra 50203 (1 não visto, badge 1 fora de `.nav-badge`/`nav-item`); card “Novos capítulos” na home; abrir pelo card/lista não marca como visto; abrir pelo item marca como visto; nova verificação encontra 50204; “Marcar como visto” por mangá; nova verificação encontra 50103; “Marcar tudo como visto” zera resumo, lista e badge |
 | U — Catálogo e busca | 51 | Ordenações por ano, A–Z e nota; URLs e títulos; filtro Ação combinado com ordenação; “Limpar filtros”; busca com filtro de gênero e ordenação preservando consulta/tag/sort; estado vazio em Comédia; destaque `<mark class="search-hit">` para “Estelar” (101) e “Vento” (501); aba de mangás |
 | V — Cache e link direto do leitor | 11 | Link direto `#/manga/502/capitulo/50201` carrega 3 páginas e título da janela “Capítulo 1 — Primeira aula — Escola Mágica — Banana Ani”; pré-carregamento das 3 páginas; arquivos em `manga-pages/`; reabertura usa cache local **sem requisições de página à rede**; imagens via `banana-media://page/` |
-| W — Checagem de nova versão e servidor | 58 | Automática: manifesto `1.5.0` sobre app `1.4.5` via `BANANAANI_UPDATE_URL` gera banner global (“Atualização disponível”, versões, botões) e status em Configurações; banner persiste em outras telas; “Baixar atualização” abre URL no navegador externo; “Ver detalhes” navega para `#/atualizacoes`; “Agora não” dispensa. Página Atualizações mostra seção “Aplicativo” com versão instalada `Banana Ani 1.4.5`, origem do servidor, notas em bloco próprio (`UpdateNotes`), data e “Abrir página de download”. Manual: “Verificar atualizações” com `1.5.0` mostra toast, status `available`, notas e metadados (tamanho/SHA-256); com `1.4.5` fica `up-to-date` sem toast/banner; HTTP 500 vira `error` sem toast. **Servidor em Configurações:** sem URL no ambiente build (`app.isPackaged=false`) o status é `not-configured` e não há botão de download; campo aceita digitação; URL HTTP fora de loopback (`http://example.test/latest.json`) é rejeitada com “Use HTTPS…” e não é salva; URL local do manifesto é aceita e salva em `settings.updateServerUrl`; salvar dispara nova checagem e encontra `1.5.0`, exibindo “Configurações do aplicativo” como origem; limpar remove a URL e volta a `not-configured` |
+| W — Checagem de nova versão e servidor | 58 | Automática: manifesto `1.6.0` sobre app `1.5.0` via `BANANAANI_UPDATE_URL` gera banner global (“Atualização disponível”, versões, botões) e status em Configurações; banner persiste em outras telas; “Baixar atualização” abre URL no navegador externo; “Ver detalhes” navega para `#/atualizacoes`; “Agora não” dispensa. Página Atualizações mostra seção “Aplicativo” com versão instalada `Banana Ani 1.5.0`, origem do servidor, notas em bloco próprio (`UpdateNotes`), data e “Abrir página de download”. Manual: “Verificar atualizações” com `1.6.0` mostra toast, status `available`, notas e metadados (tamanho/SHA-256); com `1.5.0` fica `up-to-date` sem toast/banner; HTTP 500 vira `error` sem toast. **Servidor em Configurações:** sem URL no ambiente build (`app.isPackaged=false`) o status é `not-configured` e não há botão de download; campo aceita digitação; URL HTTP fora de loopback (`http://example.test/latest.json`) é rejeitada com “Use HTTPS…” e não é salva; URL local do manifesto é aceita e salva em `settings.updateServerUrl`; salvar dispara nova checagem e encontra `1.6.0`, exibindo “Configurações do aplicativo” como origem; limpar remove a URL e volta a `not-configured` |
+| X — Downloads offline | 92 | Modal de download por episódio (qualidades e preferência mhd), download MP4 1011 (`video.mp4`, bytes/progresso, selo Offline), download HLS 2011 (`index.m3u8` + 4 segmentos locais sem URLs HTTP), episódio 3012 indisponível desabilita confirmação, falha de mídia 3011 apaga pasta e mostra erro, página `#/downloads` (resumo, espaço livre, filtros e contagens, retry até concluir, remover), reprodução offline MP4 e HLS sem requisição de mídia ao servidor, `getStream` offline com uma qualidade e sem legendas, cancelamento de download atrasado 1021 apaga pasta/item |
+| Y — Ferramentas de episódios | 40 | Busca por número (2) e título (Portal), filtro “Não assistidos” (combinável com busca), estado vazio e limpar filtros, botão “Próximo não assistido” com realce temporário até sumir, marcar/desmarcar episódio, marcar/desmarcar temporada inteira no anime 104 com contagem singular e histórico refletindo 4011 |
+| Z — Estatísticas do perfil | 8 | Página de perfil recarregada com contexto sincronizado; estatísticas de semana/mês, top 5 animes por tempo, episódios concluídos/em andamento, histórico e progresso de mangás (4 capítulos, 2 concluídos; 2 mangás, 1 em leitura) batendo com o banco |
+| AA — Mini player | 15 | Retomada do episódio 1012 em 4 s salva ao voltar; mini player abre em nova janela na rota `/assistir/1012?anime=101&mini=1&t=4` sempre no topo (`floating`), esvazia o player principal, aplica modo compacto sem botão de mini nem toasts, reproduz do tempo informado; fechar encerra a janela compacta mantendo a principal na página do anime |
+| AB — Atalhos, mouse e última tela | 14 | `Ctrl+K` e `/` focam e selecionam a busca global (fora de campos de texto; `/` digitado dentro do campo funciona), `Ctrl+K` é ignorado durante gravação de atalho; botões Voltar/Avançar do mouse navegam entre Catálogo e Mangás; última tela gravada em `bananaani:lastScreen:v1`, player não sobrescreve, retomada do episódio 1021 e atualização da última tela ao voltar do player |
+| AC — Opções do leitor e marcadores | 37 | Painel de opções inicia fechado e abre pelo botão; ajuste de página livre/largura/altura; RTL; brilho 130%; filtros sépia/cinza/alto contraste/quente/nenhum; espaçamento webtoon 24 px; persistência em `bananaani:mangaReaderPrefs:v1`; modo página única com navegação e indicador; marcador por capítulo (marcar, rótulo, persistência zero-based, pular, remover), restauração de padrões e migração das preferências legadas `tomapc:mangaReaderPrefs:v1` preservando zoom 120% |
+| AD — Virtualização e cache | 13 | Temporada longa 4102 com 45 episódios: grade virtualizada (espaçadores) e rolagem até o episódio 104045; mangá 503 com 61 capítulos: contador e lista virtualizada com rolagem até 50361; cache de páginas do capítulo 50101 é limpo, recarregado e regravado em disco |
+| AE — Armazenamento e limpeza seletiva | 40 | Resumo de armazenamento (usado e livre no disco), lista das 6 categorias na ordem, “Outros” protegido sem botão Limpar e bloqueado pela API (`NOT_ALLOWED`, mensagem exata), botões de limpar acompanham o uso, confirmação/cancelamento e limpeza de downloads (banco, disco e página), páginas de mangá (disco), capas/cache do Chromium (redução do cache) e preservação de histórico, favoritos, mangás, backups e configurações |
+| AF — Backup manual/restauração, toggles, auto-skip e players externos | 64 | Backup automático inicial e bloco de backup automático; criação manual com toast/nome, payload Banana Ani sem token com histórico/favoritos/mangás/progresso/aberturas; topo da lista e restauração com diálogo primário preservando dados e backups; toggles de backup automático/frequência, bandeja, notificações nativas (padrão `false`, só ligando o toggle é que passa a exibir) e lembrar última tela; abertura 1–8 s do anime 103, auto-skip com HUD e toast “Desfazer”, restauração da posição sem re-disparo no mesmo episódio, remoção da abertura; API de players externos (VLC disponível/MPV ausente no ambiente, ambos indisponíveis com caminhos vazios via env), painel com status, erros exatos para “auto” e VLC, persistência de `externalPlayer`, restauração do ambiente e estado final padrão |
 
 ### 3.4 Resultado final
 
 | Métrica | Valor |
 | --- | --- |
-| Resultado | **PASS** — 963/963, 0 falhas |
-| Duração | 126,1 s |
+| Resultado | **PASS** — 1347/1347, 0 falhas |
+| Duração | 174,3 s |
+| Grupos | 36 (A–AF, com G2–G5) |
 | Logs inesperados | 0 |
 | Erros de página | 0 |
 | Vazamento de token | `false` |
@@ -142,7 +155,7 @@ O E2E não automatiza o hCaptcha nem usa credenciais reais. Para validar com a A
 
 Telas e verificações:
 
-- **10 telas** (`home`, `catalog`, `search`, `mangas`, `manga-detail`, `manga-reader`, `anime`, `updates`, `settings`, `player`) no plano de cada perfil, mais login nos perfis `desktop-1440x900`, `laptop-1366x768-dpi150` e `minimum-1024x768`, e captura extra `settings-updates` (checagem manual com manifesto `1.5.0`, banner global e seção de atualizações) no desktop;
+- **10 telas** (`home`, `catalog`, `search`, `mangas`, `manga-detail`, `manga-reader`, `anime`, `updates`, `settings`, `player`) no plano de cada perfil, mais login nos perfis `desktop-1440x900`, `laptop-1366x768-dpi150` e `minimum-1024x768`, e captura extra `settings-updates` (checagem manual com manifesto `1.6.0`, banner global e seção de atualizações) no desktop;
 - em cada tela: tela pronta, ausência de estouro horizontal (documento, conteúdo e elementos soltos), idioma `pt-BR`, controles interativos com nome acessível, imagens visíveis com `alt` e sem erro de carregamento, contraste mínimo WCAG AA (4,5:1 texto normal; 3:1 texto grande) e foco visível ao navegar por Tab na tela inicial e no login (widget externo do hCaptcha é ignorado).
 
 Opções úteis:
@@ -155,24 +168,24 @@ $env:VISUAL_QA_PUBLISH = '0'; npm run test:visual; Remove-Item Env:VISUAL_QA_PUB
 
 Quando tudo passa, as capturas selecionadas e o `visual-qa.json` são copiados para `docs/evidencias/visual-qa/` (pasta ignorada pelo Git). Com `VISUAL_QA_PUBLISH=0`, nada é copiado para o projeto. Artefatos completos ficam em `%TEMP%\opencode\visual-qa\`.
 
-**Resultado 1.4.5:** PASS **336/336** em **55,4 s**; telas revisadas visualmente (tema escuro, acento banana `#ffd43b`, logo banana + play, contraste AA, sem overflow).
+**Resultado 1.5.0:** PASS **336/336** em **56,3 s**; telas revisadas visualmente (tema escuro, acento banana `#ffd43b`, logo banana + play, contraste AA, sem overflow).
 
 ## 5. Smoke do pacote empacotado (`npm run test:installed`)
 
-O script `scripts/smoke-installed.mjs` testa o executável empacotado (por padrão `release/win-unpacked-BananaAni-1.4.5/BananaAni.exe`; aceita outro caminho como argumento) com dados isolados em `%TEMP%\opencode\installed-smoke`.
+O script `scripts/smoke-installed.mjs` testa o executável empacotado (por padrão `release/win-unpacked-BananaAni-1.5.0/BananaAni.exe`; aceita outro caminho como argumento) com dados isolados em `%TEMP%\opencode\installed-smoke`.
 
 Pré-requisitos:
 1. `npm run test:e2e` executado antes — o smoke copia a sessão criptografada e a biblioteca local de `%TEMP%\opencode\e2e\run\userdata` (limpando o cache de respostas e recalculando as expectativas a partir do SQLite real);
-2. `out/`/pacote atualizado; o caminho padrão pode ser sobrescrito: `node scripts/smoke-installed.mjs "release\win-unpacked-BananaAni-1.4.5\BananaAni.exe"`.
+2. `out/`/pacote atualizado; o caminho padrão pode ser sobrescrito: `node scripts/smoke-installed.mjs "release\win-unpacked-BananaAni-1.5.0\BananaAni.exe"`.
 
 As **21 verificações** cobrem:
 
 1. primeira execução limpa sem sessão (bootstrap com perfil nulo, tela de login visível, criação de `banana-ani.db`, ausência de `session.json` antes do login);
-2. segunda execução com sessão persistida criptografada (`tokenlogin` no mock, perfil “Testador”), home renderizada, destaque carregado, “Continuar assistindo” com um cartão por anime, badge de favoritos restaurado, SQLite entregando histórico/favoritos, preferências padrão (atalho Espaço, volume 0,8) e catálogo local indexado (30 itens, 24 na página);
+2. segunda execução com sessão persistida criptografada (`tokenlogin` no mock, perfil “Testador”), navegação explícita para a Home (o E2E termina em Configurações e o app restaura a última tela por padrão, então o smoke clica em “Início” depois da restauração), home renderizada, destaque carregado, “Continuar assistindo” com um cartão por anime, badge de favoritos restaurado, SQLite entregando histórico/favoritos, preferências padrão (atalho Espaço, volume 0,8) e catálogo local indexado (30 itens, 24 na página);
 3. reprodução MP4 real no player empacotado: retomada do episódio 1021 na posição salva (640×360), pausa via Espaço e gravação do progresso no SQLite;
 4. leitura de mangás no pacote: feed com 4 cards, detalhe do mangá 501 com 2 capítulos Tomato Animes, ausência do aviso de leitor indisponível, abertura do capítulo 50101 com 3 páginas carregadas; detalhe do mangá 502 com 2 capítulos MangaDex e abertura do capítulo 50201 com 3 páginas carregadas.
 
-**Resultado 1.4.5:** PASS **21/21** no pacote `release/win-unpacked-BananaAni-1.4.5/BananaAni.exe` (20 arquivos, 329.106.517 bytes). O resultado fica em `%TEMP%\opencode\installed-smoke\packaged-smoke-result.json`.
+**Resultado 1.5.0:** PASS **21/21** no pacote `release/win-unpacked-BananaAni-1.5.0/BananaAni.exe` (20 arquivos, 329.313.464 bytes). O resultado fica em `%TEMP%\opencode\installed-smoke\packaged-smoke-result.json`.
 
 ## 6. Integridade de artefatos e evidências
 
@@ -210,7 +223,7 @@ $env:VISUAL_QA_PUBLISH = '0'
 npm run test:visual
 Remove-Item Env:VISUAL_QA_PUBLISH
 
-# Requer o pacote em release/win-unpacked-BananaAni-1.4.5 (veja docs/BUILD.md)
+# Requer o pacote em release/win-unpacked-BananaAni-1.5.0 (veja docs/BUILD.md)
 npm run test:installed
 ```
 

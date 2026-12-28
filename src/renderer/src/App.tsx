@@ -1,9 +1,13 @@
-import React, { Component, Suspense, lazy, type ErrorInfo, type ReactNode } from 'react';
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import React, { Component, Suspense, lazy, useEffect, useRef, type ErrorInfo, type ReactNode } from 'react';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { AppProvider, useApp } from './state/AppContext';
 import { AppLayout } from './components/Layout';
 import { LogoMark, Spinner, Toasts } from './components/ui';
+import { api } from './api';
+import { isMiniPlayerWindow } from './lib/mini';
+
+const LAST_SCREEN_KEY = 'bananaani:lastScreen:v1';
 
 // Páginas carregadas sob demanda (code splitting por rota): reduz o bundle
 // inicial e isola dependências pesadas, como o hls.js no player.
@@ -20,6 +24,7 @@ const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const UpdatesPage = lazy(() => import('./pages/UpdatesPage'));
+const DownloadsPage = lazy(() => import('./pages/DownloadsPage'));
 const PlayerPage = lazy(() => import('./pages/PlayerPage'));
 
 function RouteLoader({ full = false }: { full?: boolean }) {
@@ -78,11 +83,91 @@ function GuestOnly({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function AppNavigation() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { ready, mode, settings } = useApp();
+  const restoredRef = useRef(false);
+  const restorePendingRef = useRef<string | null>(null);
+  const mini = isMiniPlayerWindow();
+
+  // Botões voltar/avançar do mouse e cliques em notificações nativas.
+  useEffect(() => {
+    let offNav: (() => void) | null = null;
+    let offOpen: (() => void) | null = null;
+    try {
+      offNav = api().onNavigate((command) => {
+        if (command?.action === 'back') navigate(-1);
+        else if (command?.action === 'forward') navigate(1);
+      });
+      offOpen = api().onOpenRoute((route) => {
+        if (typeof route === 'string' && route.startsWith('/') && !route.startsWith('//')) navigate(route);
+      });
+    } catch {
+      /* ponte indisponível */
+    }
+    return () => {
+      offNav?.();
+      offOpen?.();
+    };
+  }, [navigate]);
+
+  // Restaura a última tela visitada antes de o efeito de gravação rodar.
+  useEffect(() => {
+    if (mini || !ready || mode === 'none' || restoredRef.current) return;
+    restoredRef.current = true;
+    if (!settings.rememberLastScreen) return;
+    if (location.pathname !== '/') return;
+    let saved = '';
+    try {
+      saved = window.localStorage.getItem(LAST_SCREEN_KEY) || '';
+    } catch {
+      saved = '';
+    }
+    if (!saved || !saved.startsWith('/') || saved.startsWith('//')) return;
+    if (saved.startsWith('/login') || saved.startsWith('/assistir/')) return;
+    if (saved === location.pathname + location.search) return;
+    restorePendingRef.current = saved;
+    navigate(saved, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, mode, mini, settings.rememberLastScreen]);
+
+  // Lembra a última tela visitada (exceto login/player) para reabrir nela.
+  useEffect(() => {
+    if (mini || !ready) return;
+    if (mode === 'none') {
+      restorePendingRef.current = null;
+      try {
+        window.localStorage.removeItem(LAST_SCREEN_KEY);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    const current = location.pathname + location.search;
+    // Enquanto a rota restaurada não é aplicada, não sobrescreve a tela salva com "/".
+    if (restorePendingRef.current) {
+      if (current === restorePendingRef.current) restorePendingRef.current = null;
+      return;
+    }
+    if (location.pathname === '/login' || location.pathname.startsWith('/assistir/')) return;
+    try {
+      window.localStorage.setItem(LAST_SCREEN_KEY, current);
+    } catch {
+      /* ignore */
+    }
+  }, [mini, ready, mode, location.pathname, location.search]);
+
+  return null;
+}
+
 function AppRoutes() {
   const { ready, fatalError } = useApp();
   if (fatalError) return <FatalScreen message={fatalError} />;
 
   return (
+    <>
+    <AppNavigation />
     <Routes>
       <Route
         path="/login"
@@ -124,11 +209,13 @@ function AppRoutes() {
         <Route path="/favoritos" element={withSuspense(<FavoritesPage />)} />
         <Route path="/historico" element={withSuspense(<HistoryPage />)} />
         <Route path="/atualizacoes" element={withSuspense(<UpdatesPage />)} />
+        <Route path="/downloads" element={withSuspense(<DownloadsPage />)} />
         <Route path="/perfil" element={withSuspense(<ProfilePage />)} />
         <Route path="/configuracoes" element={withSuspense(<SettingsPage />)} />
       </Route>
       <Route path="*" element={ready ? <Navigate to="/" replace /> : <BootSplash />} />
     </Routes>
+    </>
   );
 }
 
@@ -172,10 +259,14 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
 function AppShell() {
   const { ready } = useApp();
+  const mini = isMiniPlayerWindow();
+  useEffect(() => {
+    if (mini) document.documentElement.dataset.miniPlayer = 'true';
+  }, [mini]);
   return (
     <>
       {ready ? <AppRoutes /> : <BootSplash />}
-      <Toasts />
+      {!mini && <Toasts />}
     </>
   );
 }
