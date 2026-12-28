@@ -2,7 +2,7 @@
 // Publica um instalador do Banana Ani no servidor de atualizações local.
 //
 // Uso:
-//   node server/publish.mjs "release\BananaAni-Setup-1.5.2.exe" --version 1.5.2 --notes "Novidades..."
+//   node server/publish.mjs "release\BananaAni-Setup-1.5.3.exe" --version 1.5.3 --notes "Novidades..."
 //   node server/publish.mjs <instalador> [--version X] [--notes "texto"] [--notes-file arquivo]
 //        [--data-dir server/data] [--json]
 //
@@ -38,7 +38,7 @@ Opções:
   --help                   Mostra esta ajuda
 
 Exemplo:
-  node server/publish.mjs "release\\BananaAni-Setup-1.5.2.exe" --version 1.5.2 --notes "Correções e melhorias."`);
+  node server/publish.mjs "release\\BananaAni-Setup-1.5.3.exe" --version 1.5.3 --notes "Correções e melhorias."`);
 }
 
 function parseArgs(argv) {

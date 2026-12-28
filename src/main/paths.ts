@@ -12,12 +12,15 @@ export function iconPath(): string {
 }
 
 /**
- * Ícone da janela/bandeja. No Windows, o formato ICO evita que o taskbar e o
- * Alt+Tab caiam no ícone padrão do Electron ao rodar sem empacotar.
+ * Ícone da janela/bandeja. No Windows, o formato ICO (tanto em desenvolvimento
+ * quanto no pacote) evita que a barra de tarefas e o Alt+Tab caiam no ícone
+ * padrão do Electron.
  */
 export function windowIconPath(): string {
-  if (process.platform === 'win32' && !app.isPackaged) {
-    const ico = path.join(app.getAppPath(), 'build', 'icon.ico');
+  if (process.platform === 'win32') {
+    const ico = app.isPackaged
+      ? path.join(resourcesDir(), 'icon.ico')
+      : path.join(app.getAppPath(), 'build', 'icon.ico');
     if (fs.existsSync(ico)) return ico;
   }
   return iconPath();

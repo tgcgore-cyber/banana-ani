@@ -69,8 +69,10 @@ const MANGAS = {
   503: { id: '503', name: 'Lâmina Silenciosa', author: 'Kenji Mori', source: 1, sourceUrl: 'https://exemplo.test/lamina-silenciosa', url: '', year: 2019, genres: ['Ação'], description: 'Uma espadachim misteriosa cruza o país em busca de respostas.' },
 };
 
-// Capítulos no formato do endpoint oficial /manga/chapters/query/:id:
-// { id, name, number, source, source_url }. source: 1 NineManga, 2 MangaDex, 4 Tomato Animes.
+// Fixtures de capítulos: a rota v3 oficial (/v3/mangas/:id/chapters) converte para
+// { id, name, number, date, comments_count, source, source_url }; a rota legada
+// /manga/chapters/query/:id devolve os mesmos itens para o fallback de sessões antigas.
+// source: 1 NineManga, 2 MangaDex, 4 Tomato Animes.
 const MANGA_CHAPTERS = {
   501: [
     { id: 50101, name: 'Capítulo 1 — O vento começa', number: 1, source: 4, source_url: '' },
@@ -172,7 +174,7 @@ export async function startMockApi() {
     validAccessToken: 'mock-access-token-banana-ani',
     issuedRefreshTokens: new Set(),
     user: { uuid: '11111111-1111-4111-8111-111111111111', user_name: 'Testador', user_email: 'teste@exemplo.test', user_profile_picture: '', bio: 'Conta de teste automatizado' },
-    updateManifest: { version: '1.5.2', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' },
+    updateManifest: { version: '1.5.3', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' },
   };
   let base = '';
 
@@ -277,6 +279,16 @@ export async function startMockApi() {
   const acceptsDemoAuth = (headers) =>
     headers.authorization === `Bearer ${state.validToken}` ||
     headers.authorization === `Bearer ${state.validAccessToken}`;
+  // Formato do endpoint oficial v3: GET /v3/mangas/:id/chapters
+  const mangaChapterV3Raw = (m) => ({
+    id: Number(m.id),
+    name: m.name,
+    number: m.number,
+    date: m.date ?? null,
+    comments_count: m.comments_count ?? 0,
+    source: m.source,
+    source_url: m.source_url ?? '',
+  });
   // Formato do endpoint oficial v3: GET /v3/episodes/:id/stream (mesmo payload de streams)
   const streamPayload = (ep) => {
     let streams = { fhd: null, mhd: null, shd: null };
@@ -429,6 +441,31 @@ export async function startMockApi() {
         details: mangaRaw(m),
       });
     }
+    // Capítulos (API v3 oficial, usada pelo app Android e pelo Banana Ani).
+    const mChaptersV3 = /^\/v3\/mangas\/([^/]+)\/chapters$/.exec(p);
+    if (mChaptersV3 && method === 'GET') {
+      if (!acceptsDemoAuth(req.headers)) return json(res, 403, { status: false, message: 'Unauthorized.' });
+      const list = MANGA_CHAPTERS[mChaptersV3[1]];
+      if (!list) return json(res, 404, { status: false, message: 'Mangá não encontrado.' });
+      const order = String(query.get('order') || 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc';
+      const limitRaw = Number(query.get('limit'));
+      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(100, Math.floor(limitRaw)) : 100;
+      const offsetRaw = Number(query.get('offset'));
+      const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.floor(offsetRaw) : 0;
+      const asc = list
+        .map((chapter, index) => ({ chapter, index }))
+        .sort((a, b) => Number(a.chapter.number) - Number(b.chapter.number) || a.index - b.index)
+        .map((entry) => entry.chapter);
+      const ordered = order === 'desc' ? [...asc].reverse() : asc;
+      const page = ordered.slice(offset, offset + limit);
+      return json(res, 200, {
+        status: true,
+        order,
+        pagination: { total: ordered.length, has_more: offset + page.length < ordered.length, limit, offset },
+        chapters: page.map(mangaChapterV3Raw),
+      });
+    }
+    // Rota legada de capítulos (mantida para exercitar o fallback de sessões antigas).
     const mChapters = /^\/manga\/chapters\/query\/([^/]+)$/.exec(p);
     if (mChapters && method === 'GET') {
       if (req.headers.authorization !== `Bearer ${state.validToken}` && req.headers.authorization !== `Bearer ${state.validAccessToken}`) {

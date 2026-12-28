@@ -4,7 +4,8 @@
 
 #define MyAppName "Banana Ani"
 #define MyAppId "com.bananaani.pc"
-#define MyAppVersion "1.5.2"
+#define MyAppAumid "com.bananaani.pc.app"
+#define MyAppVersion "1.5.3"
 #define MyAppPublisher "Banana Ani"
 #define MyAppURL "https://tomatoanimes.com"
 #define MyAppExeName "BananaAni.exe"
@@ -65,8 +66,8 @@ Name: "desktopicon"; Description: "Criar atalho na Área de Trabalho"; GroupDesc
 Source: "..\release\win-unpacked\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; Comment: "Banana Ani - animes e mangás no PC"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "Banana Ani - animes e mangás no PC"
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; AppUserModelID: "{#MyAppAumid}"; Comment: "Banana Ani - animes e mangás no PC"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; AppUserModelID: "{#MyAppAumid}"; Tasks: desktopicon; Comment: "Banana Ani - animes e mangás no PC"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Abrir {#MyAppName} agora"; Flags: nowait postinstall skipifsilent shellexec

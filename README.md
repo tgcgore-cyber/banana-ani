@@ -1,4 +1,4 @@
-# Banana Ani 1.5.2
+# Banana Ani 1.5.3
 
 Aplicativo desktop **não oficial** para Windows 10/11, com catálogo, player e leitor de mangás do Tomato Animes — *animes e mangás no PC*.
 
@@ -10,26 +10,27 @@ O Banana Ani é o rebrand do TomaPC 1.3.0: novo nome, novo ícone (banana com se
 
 - **Página pública de atualizações:** [`tgcgore-cyber.github.io/banana-ani-updates`](https://tgcgore-cyber.github.io/banana-ani-updates/)
 - **Manifesto público:** [`latest.json`](https://tgcgore-cyber.github.io/banana-ani-updates/latest.json)
-- **Release 1.5.2:** [`v1.5.2`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.2)
-- **Instalador:** [`BananaAni-Setup-1.5.2.exe`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.2/BananaAni-Setup-1.5.2.exe) — `109.773.782` bytes (104,7 MiB)
-- **Checksums da release:** [`SHA256SUMS.txt`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.2/SHA256SUMS.txt)
+- **Release 1.5.3:** [`v1.5.3`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.3)
+- **Instalador:** [`BananaAni-Setup-1.5.3.exe`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.3/BananaAni-Setup-1.5.3.exe) — `109.818.505` bytes (104,7 MiB)
+- **Checksums da release:** [`SHA256SUMS.txt`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.3/SHA256SUMS.txt)
 - **Código-fonte:** [`tgcgore-cyber/banana-ani`](https://github.com/tgcgore-cyber/banana-ani) — licença MIT; repositório público de atualizações em [`banana-ani-updates`](https://github.com/tgcgore-cyber/banana-ani-updates)
 
-Os artefatos das versões anteriores continuam preservados sem alteração nas releases [`v1.5.1`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.1), [`v1.5.0`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.0) e [`v1.4.5`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5).
+Os artefatos das versões anteriores continuam preservados sem alteração nas releases [`v1.5.2`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.2), [`v1.5.1`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.1), [`v1.5.0`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.0) e [`v1.4.5`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.4.5).
 
-Hashes SHA-256 da versão 1.5.2:
+Hashes SHA-256 da versão 1.5.3:
 
 | Artefato | Tamanho | SHA-256 |
 | --- | --- | --- |
-| `BananaAni-Setup-1.5.2.exe` | `109.773.782` bytes | `A21190684BB916CEB675BE5C68FC6BD77B0997130C99AE3571A4FF393CF0AC78` |
-| `win-unpacked-BananaAni-1.5.2/BananaAni.exe` | `251.258.368` bytes | `BC9024E09588189B3C77201CFBBC8F10595E0463BF6C4F05F710B2E144A86209` |
-| `win-unpacked-BananaAni-1.5.2/resources/app.asar` | `3.874.248` bytes | `4705465C7E2F97AE78DA5E50E57FB7845590250BC53299902C1865F2072AFF69` |
-| `win-unpacked-BananaAni-1.5.2/resources/icon.png` | `38.089` bytes | `00DFA6F81949FAAE5FA091A24C9FB98D1B95332E212CC99D641EE498FAF52E7C` |
+| `BananaAni-Setup-1.5.3.exe` | `109.818.505` bytes | `BE187466C615ECD20E1074FBB1FC98304844AE83B39D9F6491824A9AF76AC92C` |
+| `win-unpacked-BananaAni-1.5.3/BananaAni.exe` | `251.258.368` bytes | `7E949C2C8EDC80F112F893D946925442EAD0A877A0EEC7F3F2072D4FF1605B45` |
+| `win-unpacked-BananaAni-1.5.3/resources/app.asar` | `3.877.627` bytes | `451121446101FDCC44F351C4B9E4D0DC84C1DB21E2AF59B8FCB7552D4C787DF8` |
+| `win-unpacked-BananaAni-1.5.3/resources/icon.ico` | `372.526` bytes | `B5D2DF25C4D5B22013FA5223D69BB5F7CAC0B2377AC3456D98B6F71FB63A4D4F` |
+| `win-unpacked-BananaAni-1.5.3/resources/icon.png` | `38.089` bytes | `00DFA6F81949FAAE5FA091A24C9FB98D1B95332E212CC99D641EE498FAF52E7C` |
 
-O pacote descompactado tem 20 arquivos (`329.336.971` bytes). Para conferir o instalador baixado no Windows:
+O pacote descompactado tem 21 arquivos (`329.712.876` bytes). Para conferir o instalador baixado no Windows:
 
 ```powershell
-Get-FileHash .\BananaAni-Setup-1.5.2.exe -Algorithm SHA256
+Get-FileHash .\BananaAni-Setup-1.5.3.exe -Algorithm SHA256
 ```
 
 O instalador é em português do Brasil, instala por usuário (sem exigir administrador), cria atalhos no Menu Iniciar e opcionalmente na Área de Trabalho, registra um desinstalador e grava o marcador `bananaani-install.json` na pasta de instalação. O destino padrão é `%LOCALAPPDATA%\Programs\Banana Ani`.
@@ -38,19 +39,28 @@ O instalador é em português do Brasil, instala por usuário (sem exigir admini
 
 Se o Windows SmartScreen exibir “O Windows protegeu o computador” ao abrir o instalador:
 
-1. Clique em **Mais informações** e confira o nome do arquivo (`BananaAni-Setup-1.5.2.exe`).
-2. No PowerShell, rode `Get-FileHash .\BananaAni-Setup-1.5.2.exe -Algorithm SHA256` e compare com o hash publicado acima (ou com [`SHA256SUMS.txt`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.2/SHA256SUMS.txt)).
+1. Clique em **Mais informações** e confira o nome do arquivo (`BananaAni-Setup-1.5.3.exe`).
+2. No PowerShell, rode `Get-FileHash .\BananaAni-Setup-1.5.3.exe -Algorithm SHA256` e compare com o hash publicado acima (ou com [`SHA256SUMS.txt`](https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.3/SHA256SUMS.txt)).
 3. Só se o hash coincidir e você quiser instalar, clique em **Executar assim mesmo**. Se o hash não coincidir, não execute o arquivo.
 
 ### Primeiro uso
 
-1. Execute `BananaAni-Setup-1.5.2.exe` e abra o **Banana Ani** pelo atalho criado.
+1. Execute `BananaAni-Setup-1.5.3.exe` e abra o **Banana Ani** pelo atalho criado. Ao instalar por cima de uma versão anterior, os atalhos são recriados com o novo AppUserModelID do Windows (`com.bananaani.pc.app`); se um botão antigo do app estiver fixado na barra de tarefas, desfixe e fixe novamente.
 2. Na tela de entrada, use **Entrar** (e-mail e senha) ou **Criar conta** (nome de usuário, e-mail, senha e confirmação). O hCaptcha oficial aparece na própria tela de entrada.
 3. O catálogo é sincronizado com a API oficial e indexado no SQLite local `%APPDATA%\Banana Ani\banana-ani.db`. A primeira sincronização pode levar alguns segundos; depois o catálogo e a busca funcionam localmente. Em sessões longas o catálogo é revalidado em segundo plano.
 4. Abra uma capa para ver temporadas e episódios, use **Continuar assistindo** na página inicial e leia mangás pelo leitor integrado em **Mangás**.
-5. As atualizações da 1.5.2 já saem configuradas no build empacotado para `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`. Para apontar outro servidor, use **Configurações → Atualizações do aplicativo → Servidor de atualizações** (veja [Atualizações](#atualizações)).
+5. As atualizações da 1.5.3 já saem configuradas no build empacotado para `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json`. Para apontar outro servidor, use **Configurações → Atualizações do aplicativo → Servidor de atualizações** (veja [Atualizações](#atualizações)).
 
-### O que mudou na 1.5.2
+### O que mudou na 1.5.3
+
+A versão 1.5.3 corrige a listagem de capítulos de mangás (alinhada ao contrato v3 oficial do Tomato Animes) e o ícone do aplicativo na barra de tarefas do Windows, preservando todas as funções da 1.5.2:
+
+- **Capítulos de mangás:** `GET /v3/mangas/{id}/chapters?order=asc|desc&limit=100&offset=` com paginação por `offset` e `pagination.has_more` (e `total`), o mesmo contrato do aplicativo Android. A coleta percorre a ordem crescente nos offsets 0..1000 e, se ainda houver capítulos (`has_more` ou total não alcançado), completa os mais recentes em ordem decrescente nos offsets 0..1000, sem duplicar IDs. O endpoint legado `GET /manga/chapters/query/:id` só é usado como compatibilidade para sessões antigas (só token) quando a API v3 recusa o token; sessões v3 nunca caem no legado. Respostas `status:false` tratam 401/403 (sessão), 404 (mangá não encontrado) e mensagem de erro da API. O cache local passou para `manga_chapters:v2:<id>`.
+- **Ícone na barra de tarefas:** o AUMID empacotado passou de `com.bananaani.pc` para `com.bananaani.pc.app`, pois o identificador antigo estava contaminado no cache de ícones do Windows pelo ícone padrão do Electron em execuções antigas de desenvolvimento; em desenvolvimento segue `com.bananaani.pc.dev`. O AppId do instalador e o marcador `bananaani-install.json` continuam `com.bananaani.pc` (a autoatualização não muda). Os atalhos do Menu Iniciar e da Área de Trabalho agora recebem `AppUserModelID: com.bananaani.pc.app`, e o pacote inclui `resources/icon.ico` (`extraResources`); `windowIconPath()` usa o ICO no Windows tanto no pacote quanto em desenvolvimento.
+- **Testes:** 5 novos testes unitários do contrato v3 de capítulos de mangás (total 92), E2E 1347/1347 (208,1 s), QA visual 336/336 (69,1 s), smoke do pacote 21/21 e validação visual da barra de tarefas do pacote 1.5.3 com o novo AUMID exibindo o ícone banana. A validação real com conta e hCaptcha depende do usuário.
+- **Escopo:** as demais funções da 1.5.2 foram mantidas; o timer de sono continua fora do escopo e não foi implementado.
+
+### Base 1.5.2 (incluída na 1.5.3)
 
 A versão 1.5.2 corrige o carregamento de episódios e do player para usar o contrato v3 oficial do Tomato Animes, o mesmo do aplicativo Android de referência:
 
@@ -60,7 +70,7 @@ A versão 1.5.2 corrige o carregamento de episódios e do player para usar o con
 - **Testes:** 6 novos testes unitários do contrato v3 de episódios/stream (total 87), E2E 1347/1347, QA visual 336/336 e smoke do pacote 21/21. A validação real com conta e hCaptcha depende do usuário.
 - **Escopo:** as demais funções da 1.5.1 foram mantidas; o timer de sono continua fora do escopo e não foi implementado.
 
-### Base 1.5.1 (incluída na 1.5.2)
+### Base 1.5.1 (incluída na 1.5.3)
 
 A versão 1.5.1 corrige o login e o cadastro para usar o contrato v3 oficial do Tomato Animes, o mesmo do aplicativo Android de referência:
 
@@ -102,7 +112,7 @@ O Banana Ani **não abre automaticamente** a pasta antiga nem a instalação ant
    - `tomato.db` → `banana-ani.db`
    - `tomato.db-wal` → `banana-ani.db-wal` e `tomato.db-shm` → `banana-ani.db-shm`, se existirem
 4. Copie o arquivo `Preferences` e, opcionalmente, `manga-pages` (cache de páginas) para `%APPDATA%\Banana Ani`. Não é preciso copiar `Cache`, `GPUCache` ou logs. O `session.json` antigo **não restaura o login** no app novo: o token criptografado não pôde ser descriptografado após a troca de identidade do aplicativo — deixe-o na pasta antiga (ou guarde no backup), onde a sessão do TomaPC continua preservada. A pasta `Local Storage` também pode ficar na pasta antiga: a interface usa uma origem local com porta aleatória por execução, então as chaves antigas de navegador normalmente não são reaproveitadas; as preferências duráveis ficam no SQLite e são preservadas.
-5. Instale o Banana Ani 1.5.2, abra e **entre novamente** com sua conta (e-mail e senha + hCaptcha). O acento antigo `tomato` é normalizado para `banana`; numa cópia manual do banco, ajuste `accent` para `banana` (ou deixe a normalização agir).
+5. Instale o Banana Ani 1.5.3, abra e **entre novamente** com sua conta (e-mail e senha + hCaptcha). O acento antigo `tomato` é normalizado para `banana`; numa cópia manual do banco, ajuste `accent` para `banana` (ou deixe a normalização agir).
 6. Se a instalação antiga tinha um servidor de atualizações salvo no SQLite em **Configurações → Atualizações do aplicativo → Servidor de atualizações**, limpe o campo ou substitua por `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` para que o app use o manifesto público novo (na migração real, o campo antigo foi limpo para valer a URL embutida no build).
 7. Depois de entrar, confirme histórico, favoritos, capas e leitura de mangá. Reajuste as preferências do leitor (modo/zoom/avanço automático) se quiser. Só depois, se quiser, desinstale o TomaPC antigo pelo Windows — o desinstalador remove o programa e preserva a pasta de dados antiga.
 
@@ -116,8 +126,8 @@ O caminho público usa **GitHub Pages + GitHub Releases** no repositório [`tgcg
 | --- | --- |
 | Manifesto consultado pelo app | `https://tgcgore-cyber.github.io/banana-ani-updates/latest.json` |
 | Página de status e download | `https://tgcgore-cyber.github.io/banana-ani-updates/` |
-| Release `v1.5.2` | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.2` |
-| Instalador | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.2/BananaAni-Setup-1.5.2.exe` |
+| Release `v1.5.3` | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/tag/v1.5.3` |
+| Instalador | `https://github.com/tgcgore-cyber/banana-ani-updates/releases/download/v1.5.3/BananaAni-Setup-1.5.3.exe` |
 
 O manifesto tem o formato `{ version, url, sha256, size, notes?, publishedAt }`. O endereço é resolvido por `resolveUpdateServer` (`src/shared/version.ts`) na prioridade:
 
@@ -172,7 +182,7 @@ Todos podem ser alterados em **Configurações → Atalhos de teclado do player*
 
 ## Code signing policy (política de assinatura de código)
 
-**Status atual (1.5.2): sem assinatura de código.** O `BananaAni-Setup-1.5.2.exe` e o `BananaAni.exe` **não têm assinatura Authenticode**. A candidatura do Banana Ani à SignPath Foundation foi analisada e **não aprovada** em dezembro de 2026: o programa Foundation exige um nível de visibilidade e adoção pública que o projeto ainda não tem (a resposta da SignPath não questiona a qualidade do projeto). O Banana Ani pode se candidatar novamente no futuro, depois de ganhar mais reconhecimento, ou usar um certificado/plano pago de assinatura de código; **não há assinatura prevista ou prometida**. Enquanto isso, o Windows SmartScreen pode alertar na primeira execução; os hashes SHA-256 publicados no README, na página de atualizações e no `latest.json` são a referência de integridade.
+**Status atual (1.5.3): sem assinatura de código.** O `BananaAni-Setup-1.5.3.exe` e o `BananaAni.exe` **não têm assinatura Authenticode**. A candidatura do Banana Ani à SignPath Foundation foi analisada e **não aprovada** em dezembro de 2026: o programa Foundation exige um nível de visibilidade e adoção pública que o projeto ainda não tem (a resposta da SignPath não questiona a qualidade do projeto). O Banana Ani pode se candidatar novamente no futuro, depois de ganhar mais reconhecimento, ou usar um certificado/plano pago de assinatura de código; **não há assinatura prevista ou prometida**. Enquanto isso, o Windows SmartScreen pode alertar na primeira execução; os hashes SHA-256 publicados no README, na página de atualizações e no `latest.json` são a referência de integridade.
 
 - **Papéis do time:** `tgcgore-cyber` é o mantenedor único (autoria, revisão e publicação).
 - **Privacidade:** veja [`docs/PRIVACY.md`](docs/PRIVACY.md). O aplicativo não tem telemetria nem servidores próprios de dados.
@@ -197,7 +207,7 @@ npm ci                 # instala dependências
 npm run dev            # desenvolvimento com hot reload
 npm run build          # compila main, preload e renderer em out/
 npm run typecheck      # TypeScript (node + web)
-npm run test:unit      # 87 testes unitários (node:test)
+npm run test:unit      # 92 testes unitários (node:test)
 npm run test:e2e       # E2E A–AF com API oficial simulada (1347 verificações)
 npm run test:visual    # QA visual, DPI e acessibilidade (336 verificações)
 npm run test:installed # smoke do executável empacotado (21 verificações; requer test:e2e antes)
@@ -207,7 +217,7 @@ npm run installer      # compila release/BananaAni-Setup-<versão>.exe
 npm run dist           # package + installer
 ```
 
-Para gerar o build com a URL pública embutida (o build 1.5.2 já foi gerado assim):
+Para gerar o build com a URL pública embutida (o build 1.5.3 já foi gerado assim):
 
 ```powershell
 $env:BANANAANI_UPDATE_URL = 'https://tgcgore-cyber.github.io/banana-ani-updates/latest.json'
@@ -219,12 +229,12 @@ Resultados desta versão (detalhes em [`docs/TESTING.md`](docs/TESTING.md)):
 
 | Suíte | Resultado | Cobertura resumida |
 | --- | --- | --- |
-| `npm run test:unit` | **87/87** | helpers, autenticação v3 (refresh token canônico, login/cadastro/sessão/refresh/logout, erros e fallback legado), episódios/stream v3 (paginação, normalização, fallback legado em sessão antiga e sem fallback em sessão v3), abertura por intervalo, backup, versão/manifesto/servidor, agendamento, autoatualizador e servidor de atualizações |
-| `npm run test:e2e` | **1347/1347** em 174,0 s | 36 grupos (A–AF, com G2–G5), API oficial simulada, SQLite, player, mangás, abertura/Desfazer, backup, diagnóstico, atualizações, downloads offline, ferramentas de episódios, estatísticas, mini player, atalhos/última tela, opções do leitor, virtualização, armazenamento e players externos |
-| `npm run test:visual` | **336/336** em 57,1 s | 5 perfis de tela/DPI, overflow, foco, nomes acessíveis, contraste AA e imagens (build 1.5.2) |
-| `npm run test:installed` | **21/21** | primeira execução, sessão criptografada, home, SQLite, player MP4, leitor de mangás Tomato e MangaDex (pacote 1.5.2) |
+| `npm run test:unit` | **92/92** | helpers, autenticação v3 (refresh token canônico, login/cadastro/sessão/refresh/logout, erros e fallback legado), episódios/stream v3 (paginação, normalização, fallback legado em sessão antiga e sem fallback em sessão v3), capítulos de mangás v3 (paginação asc/desc, limite de offset, normalização, `status:false` e fallback legado), abertura por intervalo, backup, versão/manifesto/servidor, agendamento, autoatualizador e servidor de atualizações |
+| `npm run test:e2e` | **1347/1347** em 208,1 s | 36 grupos (A–AF, com G2–G5), API oficial simulada, SQLite, player, mangás, abertura/Desfazer, backup, diagnóstico, atualizações, downloads offline, ferramentas de episódios, estatísticas, mini player, atalhos/última tela, opções do leitor, virtualização, armazenamento e players externos |
+| `npm run test:visual` | **336/336** em 69,1 s | 5 perfis de tela/DPI, overflow, foco, nomes acessíveis, contraste AA e imagens (build 1.5.3) |
+| `npm run test:installed` | **21/21** | primeira execução, sessão criptografada, home, SQLite, player MP4, leitor de mangás Tomato e MangaDex (pacote 1.5.3) |
 
-As evidências locais de QA (relatórios e capturas) ficam em `docs/evidencias/`, pasta ignorada pelo Git e fora do repositório público. O guia completo de build, publicação, migração e solução de problemas está em [`docs/BUILD.md`](docs/BUILD.md); o servidor de atualizações e o publicador em [`server/README.md`](server/README.md); a arquitetura em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); a paridade com o app Android em [`docs/PARITY.md`](docs/PARITY.md). Os resultados acima foram obtidos no código e no pacote da versão 1.5.2; os artefatos das versões 1.5.1, 1.5.0 e 1.4.5 seguem preservados nas releases `v1.5.1`, `v1.5.0` e `v1.4.5`.
+As evidências locais de QA (relatórios e capturas) ficam em `docs/evidencias/`, pasta ignorada pelo Git e fora do repositório público. O guia completo de build, publicação, migração e solução de problemas está em [`docs/BUILD.md`](docs/BUILD.md); o servidor de atualizações e o publicador em [`server/README.md`](server/README.md); a arquitetura em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); a paridade com o app Android em [`docs/PARITY.md`](docs/PARITY.md). Os resultados acima foram obtidos no código e no pacote da versão 1.5.3; os artefatos das versões 1.5.2, 1.5.1, 1.5.0 e 1.4.5 seguem preservados nas releases `v1.5.2`, `v1.5.1`, `v1.5.0` e `v1.4.5`.
 
 ## Estrutura do projeto
 

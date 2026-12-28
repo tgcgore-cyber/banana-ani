@@ -1,7 +1,7 @@
 {
   "name": "banana-ani",
   "productName": "Banana Ani",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "Banana Ani — aplicativo desktop não oficial para Windows com catálogo, player e leitor de mangás do Tomato Animes.",
   "main": "./out/main/index.js",
   "author": "Banana Ani",

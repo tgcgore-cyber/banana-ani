@@ -73,6 +73,9 @@ const DETAIL_TTL_MS = 10 * 60 * 1000;
 const EPISODES_TTL_MS = 5 * 60 * 1000;
 /** Tamanho da página do endpoint oficial v3 de episódios (mesmo valor usado pelo app Android). */
 const EPISODES_PAGE_SIZE = 25;
+/** Paginação do endpoint oficial v3 de capítulos (limite e offset máximo usados pelo app Android). */
+const MANGA_CHAPTERS_PAGE_SIZE = 100;
+const MANGA_CHAPTERS_MAX_OFFSET = 1000;
 const SYNC_TTL_MS = 30 * 60 * 1000;
 const SEARCH_PAGE_LEN = 50;
 const CATALOG_CACHE_PREFIX = 'v2:';
@@ -1667,9 +1670,104 @@ export class LiveProvider {
     return parsed.map((x) => x.c);
   }
 
-  /** Lista de capítulos de um mangá (GET /manga/chapters/query/:id do app oficial). */
+  private throwIfMangaChaptersDenied(res: any): void {
+    if (!isObj(res) || res.status !== false) return;
+    const errorObj = isObj(res.error) ? res.error : null;
+    const statusCode =
+      num(pick(res, ['status_code', 'statusCode'])) ??
+      num(pick(errorObj ?? {}, ['status_code', 'statusCode', 'status']));
+    if (statusCode === 401 || statusCode === 403) {
+      throw new AppError('Sua sessão expirou ou não foi autenticada. Entre novamente para continuar.', 'AUTH', statusCode);
+    }
+    if (statusCode === 404) {
+      throw new AppError(str(errorObj?.message) || str(res.message) || 'Mangá não encontrado.', 'NOT_FOUND', 404);
+    }
+    throw new AppError(
+      str(errorObj?.message) || str(res.message) || 'Não foi possível carregar os capítulos deste mangá.',
+      'CHAPTERS',
+    );
+  }
+
+  private extractMangaChapterArray(res: any): any[] {
+    if (!isObj(res)) return [];
+    if (Array.isArray(res.chapters)) return res.chapters;
+    if (Array.isArray(res.data)) return res.data;
+    if (isObj(res.details) && Array.isArray(res.details.chapters)) return res.details.chapters;
+    return [];
+  }
+
+  /** Compatibilidade com sessões antigas (só token): GET /manga/chapters/query/:id. */
+  private async fetchMangaChaptersLegacyRaw(mangaId: string): Promise<any[]> {
+    const res = await this.request<any>(`/manga/chapters/query/${encodeURIComponent(String(mangaId))}`, {
+      auth: true,
+      timeoutMs: 20000,
+    });
+    this.throwIfMangaChaptersDenied(res);
+    return this.extractMangaChapterArray(res);
+  }
+
+  /**
+   * Mesmo contrato do app oficial: GET /v3/mangas/:id/chapters?order=&limit=100&offset=.
+   * Busca em ordem crescente até offset 1000; se ainda houver capítulos (has_more), completa
+   * os mais recentes em ordem decrescente até offset 1000, sem duplicar IDs e respeitando total.
+   */
+  private async fetchMangaChaptersV3Raw(mangaId: string): Promise<any[]> {
+    const out: any[] = [];
+    const seen = new Set<string>();
+    const addPage = (list: any[]) => {
+      for (const item of list) {
+        const id = isObj(item) ? str(pick(item, ['id', 'chapter_id', 'chapterId'])) : '';
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        out.push(item);
+      }
+    };
+    const fetchPage = async (order: 'asc' | 'desc', offset: number) => {
+      const res = await this.request<any>(`/v3/mangas/${encodeURIComponent(String(mangaId))}/chapters`, {
+        auth: true,
+        query: { order, limit: MANGA_CHAPTERS_PAGE_SIZE, offset },
+        timeoutMs: 20000,
+      });
+      this.throwIfMangaChaptersDenied(res);
+      const list = this.extractMangaChapterArray(res);
+      const pagination = isObj(res?.pagination) ? res.pagination : null;
+      const total = num(pagination?.total);
+      const hasMore =
+        pagination && pagination.has_more !== undefined && pagination.has_more !== null
+          ? bool(pagination.has_more)
+          : total !== undefined
+            ? offset + list.length < total
+            : list.length >= MANGA_CHAPTERS_PAGE_SIZE;
+      return { list, total, hasMore };
+    };
+
+    let total: number | undefined;
+    let ascHasMore = false;
+    for (let offset = 0; offset <= MANGA_CHAPTERS_MAX_OFFSET; offset += MANGA_CHAPTERS_PAGE_SIZE) {
+      const page = await fetchPage('asc', offset);
+      if (total === undefined) total = page.total;
+      addPage(page.list);
+      if (!page.hasMore) {
+        ascHasMore = false;
+        break;
+      }
+      ascHasMore = true;
+    }
+    if (ascHasMore && (total === undefined || seen.size < total)) {
+      for (let offset = 0; offset <= MANGA_CHAPTERS_MAX_OFFSET; offset += MANGA_CHAPTERS_PAGE_SIZE) {
+        if (total !== undefined && seen.size >= total) break;
+        const page = await fetchPage('desc', offset);
+        if (total === undefined) total = page.total;
+        addPage(page.list);
+        if (!page.hasMore) break;
+      }
+    }
+    return out;
+  }
+
+  /** Lista de capítulos de um mangá (API v3 oficial; fallback legado só para sessões antigas). */
   async getMangaChapters(mangaId: string, opts: { force?: boolean } = {}): Promise<MangaChapter[]> {
-    const cacheKey = `manga_chapters:v1:${String(mangaId)}`;
+    const cacheKey = `manga_chapters:v2:${String(mangaId)}`;
     if (!opts.force) {
       const hit = this.db.cacheGet('live', cacheKey);
       if (hit && Date.now() - hit.updatedAt < 5 * 60 * 1000) {
@@ -1681,23 +1779,13 @@ export class LiveProvider {
         }
       }
     }
-    const res = await this.request<any>(`/manga/chapters/query/${encodeURIComponent(String(mangaId))}`, {
-      auth: true,
-      timeoutMs: 20000,
-    });
-    if (isObj(res) && res.status === false) {
-      if (num(res.status_code) === 403) {
-        throw new AppError('Sua sessão expirou ou não foi autenticada. Entre novamente para continuar.', 'AUTH');
-      }
-      throw new AppError(str(res.message) || 'Não foi possível carregar os capítulos deste mangá.', 'CHAPTERS');
+    let raw: any[];
+    try {
+      raw = await this.fetchMangaChaptersV3Raw(mangaId);
+    } catch (err) {
+      if (!this.shouldFallbackToLegacy(err)) throw err;
+      raw = await this.fetchMangaChaptersLegacyRaw(mangaId);
     }
-    const raw: any[] = Array.isArray(res?.data)
-      ? res.data
-      : Array.isArray(res?.chapters)
-        ? res.chapters
-        : Array.isArray(res?.details?.chapters)
-          ? res.details.chapters
-          : [];
     const out: MangaChapter[] = [];
     const seen = new Set<string>();
     for (const item of raw) {

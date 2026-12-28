@@ -23,13 +23,16 @@ if (process.env.BANANAANI_USER_DATA) {
 }
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-// Em desenvolvimento, o processo é o electron.exe: usar o mesmo AUMID da cópia
-// instalada faria o Windows associar "com.bananaani.pc" ao ícone padrão do
-// Electron (e contaminar o cache de ícones). O AUMID estável fica só no pacote.
+// O AUMID empacotado é novo ("com.bananaani.pc.app") para não reutilizar o cache
+// de ícones que o Windows contaminou com "com.bananaani.pc" em execuções antigas
+// de desenvolvimento com electron.exe. O AppId do instalador e o marcador de
+// instalação continuam em "com.bananaani.pc". Em desenvolvimento, o AUMID próprio
+// evita compartilhar o cache da cópia instalada.
+const PACKAGED_AUMID = 'com.bananaani.pc.app';
 if (process.platform === 'win32') {
-  app.setAppUserModelId(app.isPackaged ? 'com.bananaani.pc' : 'com.bananaani.pc.dev');
+  app.setAppUserModelId(app.isPackaged ? PACKAGED_AUMID : 'com.bananaani.pc.dev');
 } else {
-  app.setAppUserModelId('com.bananaani.pc');
+  app.setAppUserModelId(PACKAGED_AUMID);
 }
 
 const gotLock = app.requestSingleInstanceLock();

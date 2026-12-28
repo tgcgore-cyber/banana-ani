@@ -20,7 +20,7 @@ const { _electron: electron } = require('playwright-core');
 const { startMockApi } = await import(pathToFileURL(path.join(ROOT, 'tests', 'mockApi.mjs')).href);
 
 const args = process.argv.slice(2);
-const APP = path.resolve(args[0] || path.join(ROOT, 'release', 'win-unpacked-BananaAni-1.5.2', 'BananaAni.exe'));
+const APP = path.resolve(args[0] || path.join(ROOT, 'release', 'win-unpacked-BananaAni-1.5.3', 'BananaAni.exe'));
 const BASE = path.join(os.tmpdir(), 'opencode', 'installed-smoke');
 const FRESH1 = path.join(BASE, 'userdata-fresh');
 const FRESH2 = path.join(BASE, 'userdata-e2e');

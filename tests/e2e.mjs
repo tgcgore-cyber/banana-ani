@@ -1082,7 +1082,7 @@ async function main() {
     await waitCountNeed('D', 'Feed de mangás recarrega ao voltar do 502', win1, '[data-testid="manga-feed"] a.manga-card', 4, { timeout: 8000 });
 
     // --- Mangá 501 (fonte Tomato Animes): erro/retry nos capítulos e nas páginas + teclado ---
-    mock.failOnce('/manga/chapters/query/501', 1);
+    mock.failOnce('/v3/mangas/501/chapters', 1);
     await click(win1, '[data-testid="manga-row-manga-row-1"] a.manga-card[data-manga-id="501"]');
     await waitUntilNeed('D', 'Card de mangá 501 abre #/manga/501', async () => hashOf(win1.url()) === '#/manga/501', 6000, 100);
     await waitTextNeed('D', 'Detalhe do mangá 501 mostra título', win1, '[data-testid="manga-title"]', 'Crônica do Vento', { timeout: 8000 });
@@ -1107,7 +1107,7 @@ async function main() {
     await waitMangaReaderImages(win1, 'D', 'Leitor do Tomato carrega as 3 páginas', 3);
     const readerMetaTomato = await text(win1, '[data-testid="manga-reader-meta"]');
     check('D', 'Leitor do Tomato informa 3 páginas e fonte Tomato Animes', !!readerMetaTomato && readerMetaTomato.includes('3 páginas') && readerMetaTomato.includes('Tomato Animes'), readerMetaTomato);
-    check('D', 'Capítulos e páginas do Tomato consultados com autenticação', ['/manga/chapters/query/501', '/manga/pages/query/50101'].every((p) => mock.state.requests.some((r) => r.path === p)));
+    check('D', 'Capítulos e páginas do Tomato consultados com autenticação', ['/v3/mangas/501/chapters', '/manga/pages/query/50101'].every((p) => mock.state.requests.some((r) => r.path === p)));
     await win1.evaluate(() => { const el = document.activeElement; if (el && el.blur) el.blur(); });
     await press(win1, 'ArrowRight');
     await waitUntilNeed('D', 'Seta direita avança para o capítulo 50102', async () => hashOf(win1.url()) === '#/manga/501/capitulo/50102', 6000, 100);
@@ -1843,7 +1843,7 @@ async function main() {
     await click(win1, '[data-testid="profile-copy-diag"]');
     const diag = await until(async () => {
       const c = await getClipboard(app1);
-      return c && c.includes('Banana Ani 1.5.2') ? c : null;
+      return c && c.includes('Banana Ani 1.5.3') ? c : null;
     }, { timeout: 5000, interval: 120 });
     need('M', 'Diagnóstico copiado para a área de transferência', !!diag, String(diag).slice(0, 200));
     check('M', 'Diagnóstico informa modo live', diag.includes('Modo: Conta oficial (live)'), diag.slice(0, 300));
@@ -3182,7 +3182,7 @@ async function main() {
     await waitCountNeed('W', 'Configurações reabrem após recarregar para a checagem automática', win3, '[data-testid="settings-page"]', 1, { timeout: 10000 });
     await waitCountNeed('W', 'Checagem automática ao abrir exibe o banner de atualização disponível', win3, '[data-testid="app-update-banner"]', 1, { timeout: 15000 });
     const autoBannerText = await text(win3, '[data-testid="app-update-banner"]');
-    check('W', 'Banner global informa versão 1.6.0 e versão atual 1.5.2', !!autoBannerText && autoBannerText.includes('Atualização disponível') && autoBannerText.includes('1.6.0') && autoBannerText.includes('1.5.2'), autoBannerText);
+    check('W', 'Banner global informa versão 1.6.0 e versão atual 1.5.3', !!autoBannerText && autoBannerText.includes('Atualização disponível') && autoBannerText.includes('1.6.0') && autoBannerText.includes('1.5.3'), autoBannerText);
     check('W', 'Checagem automática não dispara toast', (await count(win3, '.toast-msg')) === 0, await text(win3, '.toast-msg'));
     check('W', 'Status da checagem automática é refletido em Configurações', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
     await waitCountNeed('W', 'Banner oferece abrir o download', win3, '[data-testid="update-banner-download"]', 1, { timeout: 4000 });
@@ -3195,8 +3195,8 @@ async function main() {
     check('W', 'Ver detalhes do banner abre a página de atualizações', await waitHash(win3, '#/atualizacoes', 8000), hashOf(win3.url()));
     await waitCountNeed('W', 'Página de atualizações exibe a seção do aplicativo com versão disponível', win3, '[data-testid="app-update-section"][data-status="available"]', 1, { timeout: 8000 });
     const appSecText = await text(win3, '[data-testid="app-update-section"]');
-    check('W', 'Seção do aplicativo mostra 1.6.0, versão atual 1.5.2 e notas do manifesto', !!appSecText && appSecText.includes('1.6.0') && appSecText.includes('1.5.2') && appSecText.includes('Correções e melhorias de teste.'), appSecText.slice(0, 500));
-    check('W', 'Seção do aplicativo identifica a versão instalada do Banana Ani', (await text(win3, '[data-testid="app-update-current-version"]')) === 'Banana Ani 1.5.2', await text(win3, '[data-testid="app-update-current-version"]'));
+    check('W', 'Seção do aplicativo mostra 1.6.0, versão atual 1.5.3 e notas do manifesto', !!appSecText && appSecText.includes('1.6.0') && appSecText.includes('1.5.3') && appSecText.includes('Correções e melhorias de teste.'), appSecText.slice(0, 500));
+    check('W', 'Seção do aplicativo identifica a versão instalada do Banana Ani', (await text(win3, '[data-testid="app-update-current-version"]')) === 'Banana Ani 1.5.3', await text(win3, '[data-testid="app-update-current-version"]'));
     await waitCountNeed('W', 'Seção do aplicativo oferece abrir a página de download', win3, '[data-testid="app-update-download-btn"]', 1, { timeout: 5000 });
     await clearToasts(win3);
     await click(win3, '[data-testid="app-update-download-btn"]');
@@ -3212,10 +3212,10 @@ async function main() {
     await waitUntilNeed('W', 'Botão de verificar atualizações fica habilitado para a checagem manual', async () => (await isDisabled(win3, '[data-testid="check-updates-btn"]')) === false, 6000, 120);
     await clearToasts(win3);
     await click(win3, '[data-testid="check-updates-btn"]');
-    await waitToastNeed('W', 'Checagem com versão nova exibe toast', win3, 'Nova versão 1.6.0 disponível (atual: 1.5.2).', 8000);
+    await waitToastNeed('W', 'Checagem com versão nova exibe toast', win3, 'Nova versão 1.6.0 disponível (atual: 1.5.3).', 8000);
     check('W', 'Status da checagem com versão nova é available', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
     const updAvailText = await text(win3, '[data-testid="update-status"]');
-    check('W', 'Texto de versão disponível cita 1.6.0 e 1.5.2', !!updAvailText && updAvailText.includes('1.6.0') && updAvailText.includes('1.5.2'), updAvailText);
+    check('W', 'Texto de versão disponível cita 1.6.0 e 1.5.3', !!updAvailText && updAvailText.includes('1.6.0') && updAvailText.includes('1.5.3'), updAvailText);
     const updNotesText = await text(win3, '[data-testid="update-notes"]');
     check('W', 'Notas da versão aparecem em bloco próprio nas Configurações', !!updNotesText && updNotesText.includes('Correções e melhorias de teste.'), updNotesText);
     const updMetaText = await text(win3, '[data-testid="update-release-meta"]');
@@ -3224,7 +3224,7 @@ async function main() {
     await click(win3, '[data-testid="update-download-btn"]');
     await waitUntilNeed('W', 'Botão de download abre a URL do manifesto no navegador externo', async () => (await updateDownloadCount()) >= openedAfterSection + 1, 5000, 120);
 
-    mock.state.updateManifest.version = '1.5.2';
+    mock.state.updateManifest.version = '1.5.3';
     await clearToasts(win3);
     await click(win3, '[data-testid="check-updates-btn"]');
     check('W', 'Checagem sem versão nova fica com status up-to-date', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'up-to-date', { timeout: 8000 }));
@@ -3288,7 +3288,7 @@ async function main() {
     check('W', 'Sem servidor salvo e sem ambiente o status volta a not-configured', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'not-configured', { timeout: 8000 }));
     await waitTextNeed('W', 'Campo volta a indicar estado não configurado', win3, '[data-testid="update-server-current"]', /Nenhum servidor configurado/);
     check('W', 'Campo do servidor fica vazio após limpar', (await win3.evaluate(() => document.querySelector('[data-testid="update-server-url"]')?.value ?? null)) === '');
-    mock.state.updateManifest.version = '1.5.2';
+    mock.state.updateManifest.version = '1.5.3';
     await app3.evaluate((_e, v) => { process.env.BANANAANI_UPDATE_URL = v; }, mock.url + '/update/manifest.json');
 
     // =====================================================================
