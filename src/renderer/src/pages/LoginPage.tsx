@@ -192,8 +192,22 @@ export default function LoginPage() {
         setSubmitting(false);
       }
     } else {
-      if (username.trim().length < 3) {
+      const cleanUsername = username.trim();
+      if (cleanUsername.length < 3) {
         setError('Escolha um nome de usuário com pelo menos 3 caracteres.');
+        return;
+      }
+      if (cleanUsername.length > 24) {
+        setError('O nome de usuário pode ter no máximo 24 caracteres.');
+        return;
+      }
+      const normalizedUsername = cleanUsername
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9 ]/g, '')
+        .trim();
+      if (normalizedUsername.length < 3) {
+        setError('Nome de usuário inválido. Use pelo menos 3 letras ou números.');
         return;
       }
       if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
@@ -202,6 +216,10 @@ export default function LoginPage() {
       }
       if (password.length < 6) {
         setError('A senha precisa ter pelo menos 6 caracteres.');
+        return;
+      }
+      if (password.length >= 128) {
+        setError('A senha pode ter no máximo 127 caracteres.');
         return;
       }
       if (password !== confirm) {
@@ -285,7 +303,7 @@ export default function LoginPage() {
                     placeholder="Como devemos chamar você?"
                     autoComplete="username"
                     spellCheck={false}
-                    maxLength={32}
+                    maxLength={24}
                     data-testid="register-username"
                   />
                 </div>
@@ -319,6 +337,7 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={tab === 'register' ? 'Mínimo de 6 caracteres' : 'Sua senha'}
                   autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
+                  maxLength={tab === 'register' ? 127 : undefined}
                   data-testid={tab === 'login' ? 'login-password' : 'register-password'}
                 />
                 <button type="button" className="field-reveal" onClick={() => setShowPass((v) => !v)} aria-label={showPass ? 'Ocultar senha' : 'Mostrar senha'} tabIndex={-1}>

@@ -38,6 +38,17 @@ import type { CatalogKind, CatalogRow, CatalogSearchItemInput, Db } from './db';
 import { foldText } from './db';
 import { languageLabel } from './subtitles';
 import { APP_VERSION as BANANAANI_APP_VERSION } from '../shared/defaults';
+import {
+  AUTH_V3_ACCEPT_LANGUAGE,
+  AUTH_V3_DEVICE_MODEL,
+  AUTH_V3_USER_AGENT,
+  generateRefreshToken,
+  mapAuthV3HttpError,
+  parseAuthV3Refresh,
+  parseAuthV3Session,
+  parseAuthV3SessionAccount,
+  type AuthV3Operation,
+} from './authV3';
 
 const DEFAULT_API_BASE = 'https://prod-api.tomatoanimes.com';
 const DEFAULT_MANGADEX_API_BASE = 'https://api.mangadex.org';
@@ -66,6 +77,10 @@ const CATALOG_CACHE_PREFIX = 'v2:';
 const MODEL = `Windows/${os.release().split('.')[0] || '10'}/BananaAni`.replace(/\s+/g, '-');
 /** Identificador de dispositivo no formato do app oficial: "<versão>/<fabricante>/<modelo>" (campo "fingerprint"). */
 const FINGERPRINT = MODEL;
+/** Modelo de dispositivo enviado nas operações de auth v3 (o app oficial envia Build.MODEL). */
+const AUTH_DEVICE_MODEL = AUTH_V3_DEVICE_MODEL;
+/** Margem para renovar o access token antes de expirar. */
+const AUTH_REFRESH_SKEW_MS = 60 * 1000;
 
 /** Categorias públicas da API oficial (usadas como fallback se /v2/content/categories falhar). */
 const DEFAULT_TAGS = [
@@ -183,10 +198,6 @@ function fixUrl(raw: any, base = CDN_BASE): string {
   return u;
 }
 
-function stripQuotes(s: string): string {
-  return s.replace(/^"+|"+$/g, '').trim();
-}
-
 function normalizeProgress(v: any): number {
   const n = num(v) ?? 0;
   const p = n > 1 ? n / 100 : n;
@@ -218,9 +229,58 @@ function parseList(v: any): any[] {
   return [];
 }
 
+export interface LiveProfile {
+  id: string;
+  name: string;
+  email?: string;
+  avatar?: string;
+  bio?: string;
+}
+
 export interface LiveLoginResult {
+  /** Access token v3 (também usado como Bearer nas demais rotas). */
   token: string;
-  profile: { id: string; name: string; email?: string; avatar?: string; bio?: string };
+  /** Refresh token v3 gerado localmente e aceito pelo servidor. */
+  refreshToken: string;
+  sessionId: string;
+  /** Instante (epoch ms) de expiração do access token. */
+  expiresAt: number;
+  profile: LiveProfile;
+}
+
+export interface LiveAuthMeta {
+  refreshToken: string | null;
+  sessionId: string | null;
+  expiresAt: number | null;
+  version: 'v3' | 'legacy' | null;
+}
+
+export interface LiveSessionValidation {
+  valid: boolean;
+  skipped?: boolean;
+  reason?: string;
+  profile?: LiveProfile;
+}
+
+interface RequestOptions {
+  method?: string;
+  body?: any;
+  query?: Record<string, any>;
+  auth?: boolean;
+  timeoutMs?: number;
+  absolute?: boolean;
+}
+
+interface RawHttpResult {
+  status: number;
+  ok: boolean;
+  text: string;
+  json: any;
+  retryAfter?: string | null;
+}
+
+function statusIsTrue(v: any): boolean {
+  return v === true || v === 1 || v === '1' || v === 'true';
 }
 
 type CachedAnime = {
@@ -235,14 +295,30 @@ type FlatEpisodeGroup = { seasonId: string; episodes: Episode[] };
 export class LiveProvider {
   token: string | null = null;
 
+  private refreshToken: string | null = null;
+  private sessionId: string | null = null;
+  private authExpiresAt: number | null = null;
+  private authVersion: 'v3' | 'legacy' | null = null;
+  private refreshAuthPromise: Promise<string> | null = null;
+  /** Chamado quando o access token é renovado (para persistir a sessão no AuthStore). */
+  onAuthUpdated?: (auth: {
+    token: string;
+    refreshToken: string | null;
+    sessionId: string | null;
+    expiresAt: number | null;
+  }) => void;
+
   private catalogSyncPromise: Promise<void> | null = null;
   private catalogSyncRunAgain = false;
   private catalogSyncError: string | null = null;
   private retryTimer: NodeJS.Timeout | null = null;
   private disposed = false;
   private failedAnimeIds = new Map<string, number>();
+  private db: Db;
 
-  constructor(private db: Db) {}
+  constructor(db: Db) {
+    this.db = db;
+  }
 
   dispose(): void {
     this.disposed = true;
@@ -253,12 +329,93 @@ export class LiveProvider {
   }
 
   // -------------------------------------------------------------------------
+  // Sessão / autenticação v3
+  // -------------------------------------------------------------------------
+  setAuthSession(
+    token: string | null,
+    meta?: { refreshToken?: string | null; sessionId?: string | null; expiresAt?: number | null; version?: 'v3' | 'legacy' | null },
+  ): void {
+    this.token = token || null;
+    if (!this.token) {
+      this.refreshToken = null;
+      this.sessionId = null;
+      this.authExpiresAt = null;
+      this.authVersion = null;
+      return;
+    }
+    this.refreshToken = meta?.refreshToken || null;
+    this.sessionId = meta?.sessionId || null;
+    this.authExpiresAt =
+      typeof meta?.expiresAt === 'number' && Number.isFinite(meta.expiresAt) && meta.expiresAt > 0 ? meta.expiresAt : null;
+    this.authVersion = meta?.version ?? (this.refreshToken || this.sessionId ? 'v3' : 'legacy');
+  }
+
+  authMeta(): LiveAuthMeta {
+    return {
+      refreshToken: this.refreshToken,
+      sessionId: this.sessionId,
+      expiresAt: this.authExpiresAt,
+      version: this.authVersion,
+    };
+  }
+
+  isV3Auth(): boolean {
+    return this.authVersion === 'v3' || !!this.refreshToken;
+  }
+
+  /** Encerra a sessão local e avisa o servidor (best-effort) quando for uma sessão v3. */
+  logout(): void {
+    const refreshToken = this.refreshToken;
+    const wasV3 = this.isV3Auth();
+    this.token = null;
+    this.refreshToken = null;
+    this.sessionId = null;
+    this.authExpiresAt = null;
+    this.authVersion = null;
+    this.refreshAuthPromise = null;
+    if (wasV3 && refreshToken) {
+      void this.authRequestV3('logout', { refresh_token: refreshToken }, { timeoutMs: 5000 }).catch(() => {
+        /* logout remoto é apenas cortesia; a sessão local já foi limpa */
+      });
+    }
+  }
+
+  private emitAuthUpdated(): void {
+    if (!this.token) return;
+    try {
+      this.onAuthUpdated?.({
+        token: this.token,
+        refreshToken: this.refreshToken,
+        sessionId: this.sessionId,
+        expiresAt: this.authExpiresAt,
+      });
+    } catch (err) {
+      console.warn('[live] falha ao notificar sessão renovada:', err);
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // HTTP
   // -------------------------------------------------------------------------
-  private async request<T = any>(
-    path: string,
-    opts: { method?: string; body?: any; query?: Record<string, any>; auth?: boolean; timeoutMs?: number; absolute?: boolean } = {},
-  ): Promise<T> {
+  private toRawHttpResult(res: Response, text: string): RawHttpResult {
+    let json: any = null;
+    if (text) {
+      try {
+        json = JSON.parse(text);
+      } catch {
+        json = null;
+      }
+    }
+    let retryAfter: string | null = null;
+    try {
+      retryAfter = res.headers?.get?.('retry-after') ?? null;
+    } catch {
+      retryAfter = null;
+    }
+    return { status: res.status, ok: res.ok, text, json, retryAfter };
+  }
+
+  private async sendHttp(path: string, opts: RequestOptions): Promise<RawHttpResult> {
     let url: URL;
     try {
       url = opts.absolute ? new URL(path) : new URL(path, apiBase());
@@ -271,13 +428,14 @@ export class LiveProvider {
       }
     }
     const method = (opts.method ?? 'GET').toUpperCase();
+    const token = this.token;
     const headers: Record<string, string> = {
       'x-app': APP_VERSION,
       Accept: 'application/json',
     };
     if (opts.auth) {
-      if (!this.token) throw new AppError('Sua sessão expirou. Entre novamente para continuar.', 'AUTH');
-      headers.Authorization = `Bearer ${this.token}`;
+      if (!token) throw new AppError('Sua sessão expirou. Entre novamente para continuar.', 'AUTH');
+      headers.Authorization = `Bearer ${token}`;
       headers['User-Agent'] = 'tomato-android';
       headers['request-time'] = String(Date.now());
     }
@@ -287,42 +445,36 @@ export class LiveProvider {
       // O app oficial envia o token (sem "Bearer ") também no corpo das requisições autenticadas.
       const payload =
         opts.auth && method !== 'GET' && isObj(opts.body) && !('token' in opts.body)
-          ? { ...opts.body, token: this.token }
+          ? { ...opts.body, token }
           : opts.body;
       body = JSON.stringify(payload);
     }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 12000);
-    let res: Response;
     try {
-      res = await fetch(url, { method, headers, body, signal: controller.signal });
+      const res = await fetch(url, { method, headers, body, signal: controller.signal });
+      let text = '';
+      try {
+        text = await res.text();
+      } catch {
+        text = '';
+      }
+      return this.toRawHttpResult(res, text);
     } catch (err: any) {
-      clearTimeout(timeout);
       const reason = err?.name === 'AbortError' ? 'O servidor demorou para responder.' : '';
       throw new AppError(
         `Sem conexão com o servidor do Tomato. ${reason} Verifique sua internet e tente novamente.`.replace(/\s+/g, ' '),
         'NETWORK',
       );
-    }
-    let text = '';
-    try {
-      text = await res.text();
-    } catch {
-      text = '';
     } finally {
       clearTimeout(timeout);
     }
-    let json: any = null;
-    if (text) {
-      try {
-        json = JSON.parse(text);
-      } catch {
-        json = null;
-      }
-    }
+  }
+
+  private interpretResponse<T>(res: RawHttpResult): T {
     if (!res.ok) {
-      const msg = isObj(json) ? str(json.message) : '';
-      if (res.status === 401 || res.status === 403 || (isObj(json) && json.status_code === 403)) {
+      const msg = isObj(res.json) ? str(res.json.message) : '';
+      if (res.status === 401 || res.status === 403 || (isObj(res.json) && res.json.status_code === 403)) {
         throw new AppError('Sua sessão expirou ou não foi autenticada. Entre novamente para continuar.', 'AUTH');
       }
       if (res.status === 404) throw new AppError(msg || 'Conteúdo não encontrado.', 'NOT_FOUND');
@@ -331,15 +483,91 @@ export class LiveProvider {
       }
       throw new AppError(msg || `Falha na requisição (${res.status}).`, 'HTTP');
     }
-    if (!text) return {} as T;
-    if (json === null) {
+    if (!res.text) return {} as T;
+    if (res.json === null) {
       // Respostas HTML (ex.: páginas de manutenção) não podem ser tratadas como JSON.
-      if (/<html|<!doctype/i.test(text)) {
+      if (/<html|<!doctype/i.test(res.text)) {
         throw new AppError('O servidor retornou uma resposta inesperada. Tente novamente em instantes.', 'BAD_RESPONSE');
       }
       return {} as T;
     }
-    return json as T;
+    return res.json as T;
+  }
+
+  private shouldRefreshOn401(json: any): boolean {
+    if (!isObj(json)) return true;
+    const err = isObj(json.error) ? json.error : null;
+    if (!err) return true;
+    const code = str(err.code).trim().toLowerCase();
+    if (!code) return true;
+    return code === 'access_token_expired' || code === 'invalid_access_token';
+  }
+
+  private async request<T = any>(path: string, opts: RequestOptions = {}): Promise<T> {
+    if (opts.auth) {
+      if (!this.token) throw new AppError('Sua sessão expirou. Entre novamente para continuar.', 'AUTH');
+      if (
+        this.isV3Auth() &&
+        this.refreshToken &&
+        this.authExpiresAt !== null &&
+        Date.now() >= this.authExpiresAt - AUTH_REFRESH_SKEW_MS
+      ) {
+        await this.refreshAccessToken();
+      }
+    }
+    let res = await this.sendHttp(path, opts);
+    if (opts.auth && this.isV3Auth() && this.refreshToken && res.status === 401 && this.shouldRefreshOn401(res.json)) {
+      await this.refreshAccessToken();
+      res = await this.sendHttp(path, opts);
+    }
+    return this.interpretResponse<T>(res);
+  }
+
+  private async authRequestV3(
+    operation: AuthV3Operation,
+    body?: AnyObj,
+    opts: { method?: 'GET' | 'POST'; accessToken?: string | null; timeoutMs?: number } = {},
+  ): Promise<RawHttpResult> {
+    const method = opts.method ?? (operation === 'session' ? 'GET' : 'POST');
+    let url: URL;
+    try {
+      url = new URL(`/v3/auth/${operation}`, apiBase());
+    } catch {
+      throw new AppError('Endereço de requisição inválido.', 'BAD_URL');
+    }
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'User-Agent': AUTH_V3_USER_AGENT,
+      'accept-language': AUTH_V3_ACCEPT_LANGUAGE,
+    };
+    if (opts.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
+    let payload: string | undefined;
+    if (method !== 'GET' && body !== undefined) {
+      headers['Content-Type'] = 'application/json; charset=utf-8';
+      const finalBody: AnyObj =
+        operation === 'logout' ? body : { ...body, device_model: AUTH_DEVICE_MODEL };
+      payload = JSON.stringify(finalBody);
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15000);
+    try {
+      const res = await fetch(url, { method, headers, body: payload, signal: controller.signal });
+      let text = '';
+      try {
+        text = await res.text();
+      } catch {
+        text = '';
+      }
+      return this.toRawHttpResult(res, text);
+    } catch (err: any) {
+      const reason = err?.name === 'AbortError' ? 'O servidor demorou para responder.' : '';
+      throw new AppError(
+        `Sem conexão com o servidor do Tomato. ${reason} Verifique sua internet e tente novamente.`.replace(/\s+/g, ' '),
+        'NETWORK',
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   private async cached<T>(key: string, ttlMs: number, force: boolean, loader: () => Promise<T>): Promise<T> {
@@ -369,73 +597,92 @@ export class LiveProvider {
   }
 
   // -------------------------------------------------------------------------
-  // Autenticação (endpoints oficiais)
+  // Autenticação (API v3 oficial: /v3/auth/<operation>)
   // -------------------------------------------------------------------------
+  private profileFromAccount(account: AnyObj, fallbackEmail = '', fallbackName = ''): LiveProfile {
+    const email = str(pick(account, ['user_email', 'email'])) || fallbackEmail;
+    const name =
+      str(pick(account, ['user_name', 'username', 'name'])) ||
+      fallbackName ||
+      (email ? email.split('@')[0] : '') ||
+      'Usuário';
+    const avatar = fixUrl(pick(account, ['user_profile_picture', 'user_avatar', 'avatar']));
+    const bio = str(pick(account, ['bio', 'user_bio']));
+    return {
+      id: str(account.uuid) || email || 'live',
+      name,
+      email: email || undefined,
+      avatar: avatar || undefined,
+      bio: bio || undefined,
+    };
+  }
+
+  private async authenticateV3(
+    operation: 'login' | 'register',
+    fields: AnyObj,
+    fallbackEmail: string,
+    fallbackName: string,
+  ): Promise<LiveLoginResult> {
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      // O app oficial gera localmente 32 bytes aleatórios (base64url canônico) e os envia como refresh_token.
+      const refreshToken = generateRefreshToken();
+      try {
+        const res = await this.authRequestV3(operation, { ...fields, refresh_token: refreshToken });
+        if (!res.ok || !isObj(res.json) || !statusIsTrue(res.json.status) || isObj(res.json.error)) {
+          throw mapAuthV3HttpError(operation, res.status, res.json);
+        }
+        const parsed = parseAuthV3Session(res.json, refreshToken);
+        if (!parsed) {
+          throw new AppError(
+            operation === 'register'
+              ? 'O servidor retornou uma resposta inválida ao criar a conta. Tente novamente.'
+              : 'O servidor retornou uma resposta inválida ao entrar. Tente novamente.',
+            'BAD_RESPONSE',
+          );
+        }
+        return {
+          token: parsed.accessToken,
+          refreshToken: parsed.refreshToken,
+          sessionId: parsed.sessionId,
+          expiresAt: parsed.expiresAt,
+          profile: this.profileFromAccount(parsed.account, fallbackEmail, fallbackName),
+        };
+      } catch (err) {
+        lastErr = err;
+        const code = err instanceof AppError ? err.code : '';
+        // O refresh_token local é gerado por nós; se o servidor recusá-lo, tenta uma vez com outro.
+        if (code === 'AUTH_RETRY' && attempt === 0) continue;
+        if (err instanceof AppError) console.warn(`[live] ${operation} recusado:`, code || 'erro');
+        else console.warn(`[live] ${operation} falhou:`, err instanceof Error ? err.message : err);
+        throw err;
+      }
+    }
+    throw lastErr instanceof Error
+      ? lastErr
+      : new AppError('Não foi possível concluir a autenticação. Tente novamente.', 'LOGIN');
+  }
+
   async login(email: string, password: string, verification: string): Promise<LiveLoginResult> {
-    const res = await this.request<AnyObj>('/login/', {
-      method: 'POST',
-      body: { email, password, verification, fingerprint: FINGERPRINT },
-    });
-    const code = num(res.status_code);
-    if (code !== 4) console.warn('[live] login recusado:', JSON.stringify({ status_code: res.status_code, message: res.message }));
-    if (code === 4 && res.token) {
-      const token = stripQuotes(str(res.token));
-      const name = str(pick(res, ['user_name', 'username', 'name'])) || email.split('@')[0];
-      return {
-        token,
-        profile: {
-          id: str(pick(res, ['uuid', 'user_id', 'id'])) || email,
-          name,
-          email,
-          avatar: fixUrl(pick(res, ['user_profile_picture', 'user_avatar', 'avatar'])),
-          bio: str(pick(res, ['bio', 'user_bio'])) || undefined,
-        },
-      };
-    }
-    if (code === 30 || /captcha/i.test(str(res.message))) {
-      throw new AppError('Não foi possível validar o hCaptcha. Tente novamente.', 'CAPTCHA');
-    }
-    if (code === 3) throw new AppError('E-mail ou senha inválidos.', 'INVALID_CREDENTIALS');
-    if (code === 1) throw new AppError('Dados inválidos. Confira o e-mail e a senha e tente novamente.', 'INVALID_CREDENTIALS');
-    throw new AppError(mapAuthMessage(res, 'Não foi possível entrar. Confira os dados e tente novamente.'), 'LOGIN');
+    return this.authenticateV3(
+      'login',
+      { email, password, verification, fingerprint: FINGERPRINT },
+      email,
+      '',
+    );
   }
 
   async register(username: string, email: string, password: string, verification: string): Promise<LiveLoginResult> {
-    const res = await this.request<AnyObj>('/register/', {
-      method: 'POST',
-      body: { username, email, password, verification, fingerprint: FINGERPRINT },
-    });
-    const code = num(res.status_code);
-    if (code !== 4) console.warn('[live] registro recusado:', JSON.stringify({ status_code: res.status_code, message: res.message }));
-    if (code === 4) {
-      const token = stripQuotes(str(pick(res, ['token', 'user_token'])));
-      if (token) {
-        return {
-          token,
-          profile: {
-            id: str(pick(res, ['uuid', 'user_id', 'id'])) || email,
-            name: str(pick(res, ['user_name', 'username', 'name'])) || username,
-            email,
-          },
-        };
-      }
-      // Conta criada, mas sem token: faz login em seguida reaproveitando a sessão do servidor
-      return this.login(email, password, verification);
-    }
-    const messages: Record<number, string> = {
-      5: 'Senha rejeitada. Use uma senha entre 6 e 64 caracteres.',
-      8: 'Não foi possível criar a conta. Tente novamente.',
-      9: 'Este e-mail já está cadastrado.',
-      10: 'Dados inválidos. Confira as informações digitadas.',
-      11: 'Nome de usuário inválido. Use apenas letras, números e _.',
-      12: 'Não foi possível verificar o nome de usuário. Tente outro.',
-      30: 'Não foi possível validar o hCaptcha. Tente novamente.',
-    };
-    const msg = (code !== undefined && messages[code]) || mapAuthMessage(res, 'Não foi possível criar a conta. Tente novamente.');
-    throw new AppError(msg, 'REGISTER');
+    return this.authenticateV3(
+      'register',
+      { username, email, password, verification, fingerprint: FINGERPRINT },
+      email,
+      username,
+    );
   }
 
-  async tokenLogin(token: string): Promise<{ valid: boolean; profile?: { id: string; name: string; email?: string; avatar?: string; bio?: string } }> {
+  /** Validação de sessões antigas (token legado via /tokenlogin/). */
+  async tokenLogin(token: string): Promise<{ valid: boolean; profile?: LiveProfile }> {
     const res = await this.request<AnyObj>('/tokenlogin/', {
       method: 'POST',
       body: { token, fingerprint: FINGERPRINT },
@@ -455,6 +702,113 @@ export class LiveProvider {
       };
     }
     return { valid: false };
+  }
+
+  private async fetchAuthV3Session(accessToken: string): Promise<AnyObj> {
+    const res = await this.authRequestV3('session', undefined, { method: 'GET', accessToken });
+    const json = res.json;
+    const hasError = isObj(json) && (json.status === false || json.status === 'false' || isObj(json.error));
+    if (!res.ok || hasError) throw mapAuthV3HttpError('session', res.status, json);
+    const account = parseAuthV3SessionAccount(json);
+    if (!account) throw new AppError('O servidor retornou uma sessão inválida.', 'SERVER');
+    return account;
+  }
+
+  private refreshAccessToken(): Promise<string> {
+    if (this.refreshAuthPromise) return this.refreshAuthPromise;
+    const promise = this.performRefreshAccessToken().finally(() => {
+      if (this.refreshAuthPromise === promise) this.refreshAuthPromise = null;
+    });
+    this.refreshAuthPromise = promise;
+    return promise;
+  }
+
+  private async performRefreshAccessToken(): Promise<string> {
+    const refreshToken = this.refreshToken;
+    if (!refreshToken) {
+      throw new AppError('Sua sessão expirou. Entre novamente para continuar.', 'AUTH');
+    }
+    const body: AnyObj = { refresh_token: refreshToken };
+    if (this.token) body.access_token = this.token;
+    const res = await this.authRequestV3('refresh', body);
+    if (!res.ok || !isObj(res.json) || !statusIsTrue(res.json.status) || isObj(res.json.error)) {
+      throw mapAuthV3HttpError('refresh', res.status, res.json);
+    }
+    const parsed = parseAuthV3Refresh(res.json);
+    if (!parsed) {
+      throw new AppError('O servidor retornou uma resposta inválida ao renovar a sessão.', 'SERVER');
+    }
+    // A sessão pode ter sido encerrada/trocada enquanto a renovação estava em andamento.
+    if (this.refreshToken !== refreshToken) {
+      throw new AppError('Sua sessão mudou. Entre novamente para continuar.', 'AUTH');
+    }
+    this.token = parsed.accessToken;
+    this.authExpiresAt = parsed.expiresAt;
+    this.authVersion = 'v3';
+    this.emitAuthUpdated();
+    return parsed.accessToken;
+  }
+
+  /**
+   * Valida a sessão atual: v3 usa GET /v3/auth/session (com renovação via /v3/auth/refresh);
+   * sessões antigas continuam usando /tokenlogin/. Falhas de rede/servidor não desconectam.
+   */
+  async validateSession(): Promise<LiveSessionValidation> {
+    if (!this.token) return { valid: false, reason: 'Sessão não encontrada. Entre novamente.' };
+
+    if (!this.isV3Auth()) {
+      try {
+        const r = await this.tokenLogin(this.token);
+        if (!r.valid) return { valid: false, reason: 'Sua sessão expirou. Entre novamente para continuar.' };
+        return { valid: true, profile: r.profile };
+      } catch {
+        // Falha de rede/servidor não deve desconectar o usuário.
+        return { valid: true, skipped: true };
+      }
+    }
+
+    let account: AnyObj | null = null;
+    let needsRefresh = false;
+    if (this.authExpiresAt !== null && Date.now() >= this.authExpiresAt - AUTH_REFRESH_SKEW_MS) {
+      needsRefresh = true;
+    } else {
+      try {
+        account = await this.fetchAuthV3Session(this.token);
+      } catch (err) {
+        const appErr = err instanceof AppError ? err : null;
+        if (appErr?.code === 'ACCESS_TOKEN_INVALID') {
+          needsRefresh = true;
+        } else if (appErr?.code === 'AUTH') {
+          return { valid: false, reason: appErr.message };
+        } else {
+          return { valid: true, skipped: true };
+        }
+      }
+    }
+
+    if (!account && needsRefresh) {
+      if (!this.refreshToken) {
+        return { valid: false, reason: 'Sua sessão expirou. Entre novamente para continuar.' };
+      }
+      try {
+        await this.refreshAccessToken();
+      } catch (err) {
+        const appErr = err instanceof AppError ? err : null;
+        if (appErr?.code === 'AUTH') return { valid: false, reason: appErr.message };
+        return { valid: true, skipped: true };
+      }
+      try {
+        account = await this.fetchAuthV3Session(this.token as string);
+      } catch (err) {
+        const appErr = err instanceof AppError ? err : null;
+        if (appErr?.code === 'AUTH') return { valid: false, reason: appErr.message };
+        // A renovação já deu certo; uma falha pontual ao buscar o perfil não desloga.
+        return { valid: true, skipped: true };
+      }
+    }
+
+    if (!account) return { valid: true, skipped: true };
+    return { valid: true, profile: this.profileFromAccount(account) };
   }
 
   // -------------------------------------------------------------------------
@@ -2115,18 +2469,6 @@ export class LiveProvider {
       console.warn('[live] não foi possível sincronizar recents:', err?.message ?? err);
     }
   }
-}
-
-// Mantém compatibilidade com o helper de normalização de cartões de favoritos
-function mapAuthMessage(res: AnyObj, fallback: string): string {
-  const msg = str(res?.message || res?.error).trim();
-  if (!msg) return fallback;
-  if (/password/i.test(msg)) return 'Senha rejeitada. Use uma senha entre 6 e 64 caracteres.';
-  if (/captcha/i.test(msg)) return 'Não foi possível validar o hCaptcha. Tente novamente.';
-  if (/email/i.test(msg) && /exist|regist|found/i.test(msg)) return 'Este e-mail já está cadastrado.';
-  if (/user(name)?/i.test(msg) && /invalid|exist|check/i.test(msg)) return 'Nome de usuário inválido ou indisponível.';
-  if (/invalid email or password/i.test(msg)) return 'E-mail ou senha inválidos.';
-  return fallback;
 }
 
 function mangaSourceName(source: number | undefined): string {

@@ -70,6 +70,7 @@ import {
   type UpdateServerConfig,
 } from '../shared/version';
 import { AuthStore } from './authStore';
+import { AUTH_V3_DEVICE_MODEL } from './authV3';
 import { Db, foldText, type StoredDownload } from './db';
 import {
   DownloadManager,
@@ -80,7 +81,7 @@ import {
   type DownloadMeta,
 } from './downloads';
 import { isInstalledCopy } from './installInfo';
-import { LiveProvider } from './liveProvider';
+import { LiveProvider, type LiveLoginResult } from './liveProvider';
 import { clearMangaPageCache, prefetchMangaPages, type OfflineMediaLocation } from './mediaCache';
 import { dataDir } from './paths';
 import { makeLocalSubtitleTrack } from './subtitles';
@@ -248,7 +249,22 @@ export class AppService {
     const session = this.auth.load();
     this.mode = session.mode;
     this.profile = session.profile;
-    this.live.token = session.token;
+    this.live.setAuthSession(session.token, {
+      refreshToken: session.refreshToken,
+      sessionId: session.sessionId,
+      expiresAt: session.expiresAt,
+      version: session.version,
+    });
+    this.live.onAuthUpdated = (auth) => {
+      if (this.mode !== 'live') return;
+      const profile = this.profile ?? { id: 'live', name: 'Usuário' };
+      this.auth.saveLive(auth.token, profile, {
+        refreshToken: auth.refreshToken,
+        sessionId: auth.sessionId,
+        expiresAt: auth.expiresAt,
+        deviceModel: AUTH_V3_DEVICE_MODEL,
+      });
+    };
     // Mantém o índice local do catálogo atualizado em segundo plano (sem bloquear a abertura).
     if (this.mode === 'live' && session.token) void this.live.ensureCatalogSync();
     // Em sessões longas, revalida o catálogo periodicamente (o TTL interno evita excesso de rede).
@@ -295,18 +311,33 @@ export class AppService {
     };
   }
 
+  private applyLiveAuth(r: LiveLoginResult): Profile {
+    const profile: Profile = { ...r.profile };
+    this.mode = 'live';
+    this.profile = profile;
+    this.live.setAuthSession(r.token, {
+      refreshToken: r.refreshToken,
+      sessionId: r.sessionId,
+      expiresAt: r.expiresAt,
+      version: 'v3',
+    });
+    this.auth.saveLive(r.token, profile, {
+      refreshToken: r.refreshToken,
+      sessionId: r.sessionId,
+      expiresAt: r.expiresAt,
+      deviceModel: AUTH_V3_DEVICE_MODEL,
+    });
+    void this.live.ensureCatalogSync();
+    return profile;
+  }
+
   async login(input: LoginInput): Promise<AuthResult> {
     try {
       const email = (input.email ?? '').trim();
       if (!email || !input.password) return { ok: false, error: 'Informe e-mail e senha.' };
       if (!input.captchaToken) return { ok: false, error: 'Conclua a verificação do hCaptcha para entrar.' };
       const r = await this.live.login(email, input.password, input.captchaToken);
-      const profile: Profile = { ...r.profile };
-      this.mode = 'live';
-      this.profile = profile;
-      this.live.token = r.token;
-      this.auth.saveLive(r.token, profile);
-      void this.live.ensureCatalogSync();
+      const profile = this.applyLiveAuth(r);
       return { ok: true, profile, mode: 'live' };
     } catch (err) {
       return { ok: false, error: errorMessage(err), code: (err as AppError)?.code ? 0 : undefined };
@@ -320,12 +351,7 @@ export class AppService {
       if (!username || !email || !input.password) return { ok: false, error: 'Preencha todos os campos.' };
       if (!input.captchaToken) return { ok: false, error: 'Conclua a verificação do hCaptcha para criar a conta.' };
       const r = await this.live.register(username, email, input.password, input.captchaToken);
-      const profile: Profile = { ...r.profile };
-      this.mode = 'live';
-      this.profile = profile;
-      this.live.token = r.token;
-      this.auth.saveLive(r.token, profile);
-      void this.live.ensureCatalogSync();
+      const profile = this.applyLiveAuth(r);
       return { ok: true, profile, mode: 'live' };
     } catch (err) {
       return { ok: false, error: errorMessage(err) };
@@ -336,7 +362,7 @@ export class AppService {
     this.auth.clear();
     this.mode = 'none';
     this.profile = null;
-    this.live.token = null;
+    this.live.logout();
     if (this.recentsTimer) {
       clearTimeout(this.recentsTimer);
       this.recentsTimer = null;
@@ -345,19 +371,26 @@ export class AppService {
 
   async validateSession(): Promise<{ valid: boolean; skipped?: boolean; reason?: string }> {
     if (this.mode !== 'live') return { valid: true };
-    const token = this.live.token;
-    if (!token) return { valid: false, reason: 'Sessão não encontrada. Entre novamente.' };
+    if (!this.live.token) return { valid: false, reason: 'Sessão não encontrada. Entre novamente.' };
     try {
-      const r = await this.live.tokenLogin(token);
+      const r = await this.live.validateSession();
       if (!r.valid) {
         this.logout();
-        return { valid: false, reason: 'Sua sessão expirou. Entre novamente para continuar.' };
+        return { valid: false, reason: r.reason ?? 'Sua sessão expirou. Entre novamente para continuar.' };
       }
-      if (r.profile && (r.profile.name || r.profile.email)) {
-        this.profile = { ...(this.profile ?? { id: 'live', name: 'Usuário' }), ...r.profile };
-        this.auth.saveLive(token, this.profile);
+      if (r.profile && (r.profile.name || r.profile.email || r.profile.id)) {
+        this.profile = { ...(this.profile ?? { id: r.profile.id || 'live', name: 'Usuário' }), ...r.profile };
+        if (this.live.token) {
+          const meta = this.live.authMeta();
+          this.auth.saveLive(this.live.token, this.profile, {
+            refreshToken: meta.refreshToken,
+            sessionId: meta.sessionId,
+            expiresAt: meta.expiresAt,
+            deviceModel: meta.version === 'v3' ? AUTH_V3_DEVICE_MODEL : null,
+          });
+        }
       }
-      return { valid: true };
+      return r.skipped ? { valid: true, skipped: true } : { valid: true };
     } catch {
       // Falha de rede/servidor não deve desconectar o usuário.
       return { valid: true, skipped: true };

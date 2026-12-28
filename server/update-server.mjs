@@ -177,7 +177,7 @@ function statusPageHtml({ record, error, baseUrl }) {
       <p class="lead"><span class="dot warn"></span> Servidor online — nenhuma atualização publicada ainda.</p>
       ${error ? `<p class="err">${escapeHtml(error)}</p>` : ''}
       <p>Publique um instalador com:</p>
-      <pre>node server/publish.mjs "release\\BananaAni-Setup-1.5.0.exe" --version 1.5.0 --notes "Novidades..."</pre>
+      <pre>node server/publish.mjs "release\\BananaAni-Setup-1.5.1.exe" --version 1.5.1 --notes "Novidades..."</pre>
       <p class="links"><a href="/health">health</a></p>`;
   }
   return `<!doctype html>

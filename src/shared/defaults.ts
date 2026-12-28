@@ -74,7 +74,7 @@ export const ACCENTS: AccentDef[] = [
 ];
 
 export const APP_NAME = 'Banana Ani';
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 export const APP_TAGLINE = 'animes e mangás no PC';
 export const APP_SITE = 'https://tomatoanimes.com';
 export const DEMO_LABEL = 'Modo demonstração';

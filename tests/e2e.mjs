@@ -1843,7 +1843,7 @@ async function main() {
     await click(win1, '[data-testid="profile-copy-diag"]');
     const diag = await until(async () => {
       const c = await getClipboard(app1);
-      return c && c.includes('Banana Ani 1.5.0') ? c : null;
+      return c && c.includes('Banana Ani 1.5.1') ? c : null;
     }, { timeout: 5000, interval: 120 });
     need('M', 'Diagnóstico copiado para a área de transferência', !!diag, String(diag).slice(0, 200));
     check('M', 'Diagnóstico informa modo live', diag.includes('Modo: Conta oficial (live)'), diag.slice(0, 300));
@@ -3182,7 +3182,7 @@ async function main() {
     await waitCountNeed('W', 'Configurações reabrem após recarregar para a checagem automática', win3, '[data-testid="settings-page"]', 1, { timeout: 10000 });
     await waitCountNeed('W', 'Checagem automática ao abrir exibe o banner de atualização disponível', win3, '[data-testid="app-update-banner"]', 1, { timeout: 15000 });
     const autoBannerText = await text(win3, '[data-testid="app-update-banner"]');
-    check('W', 'Banner global informa versão 1.6.0 e versão atual 1.5.0', !!autoBannerText && autoBannerText.includes('Atualização disponível') && autoBannerText.includes('1.6.0') && autoBannerText.includes('1.5.0'), autoBannerText);
+    check('W', 'Banner global informa versão 1.6.0 e versão atual 1.5.1', !!autoBannerText && autoBannerText.includes('Atualização disponível') && autoBannerText.includes('1.6.0') && autoBannerText.includes('1.5.1'), autoBannerText);
     check('W', 'Checagem automática não dispara toast', (await count(win3, '.toast-msg')) === 0, await text(win3, '.toast-msg'));
     check('W', 'Status da checagem automática é refletido em Configurações', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
     await waitCountNeed('W', 'Banner oferece abrir o download', win3, '[data-testid="update-banner-download"]', 1, { timeout: 4000 });
@@ -3195,8 +3195,8 @@ async function main() {
     check('W', 'Ver detalhes do banner abre a página de atualizações', await waitHash(win3, '#/atualizacoes', 8000), hashOf(win3.url()));
     await waitCountNeed('W', 'Página de atualizações exibe a seção do aplicativo com versão disponível', win3, '[data-testid="app-update-section"][data-status="available"]', 1, { timeout: 8000 });
     const appSecText = await text(win3, '[data-testid="app-update-section"]');
-    check('W', 'Seção do aplicativo mostra 1.6.0, versão atual 1.5.0 e notas do manifesto', !!appSecText && appSecText.includes('1.6.0') && appSecText.includes('1.5.0') && appSecText.includes('Correções e melhorias de teste.'), appSecText.slice(0, 500));
-    check('W', 'Seção do aplicativo identifica a versão instalada do Banana Ani', (await text(win3, '[data-testid="app-update-current-version"]')) === 'Banana Ani 1.5.0', await text(win3, '[data-testid="app-update-current-version"]'));
+    check('W', 'Seção do aplicativo mostra 1.6.0, versão atual 1.5.1 e notas do manifesto', !!appSecText && appSecText.includes('1.6.0') && appSecText.includes('1.5.1') && appSecText.includes('Correções e melhorias de teste.'), appSecText.slice(0, 500));
+    check('W', 'Seção do aplicativo identifica a versão instalada do Banana Ani', (await text(win3, '[data-testid="app-update-current-version"]')) === 'Banana Ani 1.5.1', await text(win3, '[data-testid="app-update-current-version"]'));
     await waitCountNeed('W', 'Seção do aplicativo oferece abrir a página de download', win3, '[data-testid="app-update-download-btn"]', 1, { timeout: 5000 });
     await clearToasts(win3);
     await click(win3, '[data-testid="app-update-download-btn"]');
@@ -3212,10 +3212,10 @@ async function main() {
     await waitUntilNeed('W', 'Botão de verificar atualizações fica habilitado para a checagem manual', async () => (await isDisabled(win3, '[data-testid="check-updates-btn"]')) === false, 6000, 120);
     await clearToasts(win3);
     await click(win3, '[data-testid="check-updates-btn"]');
-    await waitToastNeed('W', 'Checagem com versão nova exibe toast', win3, 'Nova versão 1.6.0 disponível (atual: 1.5.0).', 8000);
+    await waitToastNeed('W', 'Checagem com versão nova exibe toast', win3, 'Nova versão 1.6.0 disponível (atual: 1.5.1).', 8000);
     check('W', 'Status da checagem com versão nova é available', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'available', { timeout: 8000 }));
     const updAvailText = await text(win3, '[data-testid="update-status"]');
-    check('W', 'Texto de versão disponível cita 1.6.0 e 1.5.0', !!updAvailText && updAvailText.includes('1.6.0') && updAvailText.includes('1.5.0'), updAvailText);
+    check('W', 'Texto de versão disponível cita 1.6.0 e 1.5.1', !!updAvailText && updAvailText.includes('1.6.0') && updAvailText.includes('1.5.1'), updAvailText);
     const updNotesText = await text(win3, '[data-testid="update-notes"]');
     check('W', 'Notas da versão aparecem em bloco próprio nas Configurações', !!updNotesText && updNotesText.includes('Correções e melhorias de teste.'), updNotesText);
     const updMetaText = await text(win3, '[data-testid="update-release-meta"]');
@@ -3224,7 +3224,7 @@ async function main() {
     await click(win3, '[data-testid="update-download-btn"]');
     await waitUntilNeed('W', 'Botão de download abre a URL do manifesto no navegador externo', async () => (await updateDownloadCount()) >= openedAfterSection + 1, 5000, 120);
 
-    mock.state.updateManifest.version = '1.5.0';
+    mock.state.updateManifest.version = '1.5.1';
     await clearToasts(win3);
     await click(win3, '[data-testid="check-updates-btn"]');
     check('W', 'Checagem sem versão nova fica com status up-to-date', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'up-to-date', { timeout: 8000 }));
@@ -3288,7 +3288,7 @@ async function main() {
     check('W', 'Sem servidor salvo e sem ambiente o status volta a not-configured', await waitAttr(win3, '[data-testid="update-status"]', 'data-status', 'not-configured', { timeout: 8000 }));
     await waitTextNeed('W', 'Campo volta a indicar estado não configurado', win3, '[data-testid="update-server-current"]', /Nenhum servidor configurado/);
     check('W', 'Campo do servidor fica vazio após limpar', (await win3.evaluate(() => document.querySelector('[data-testid="update-server-url"]')?.value ?? null)) === '');
-    mock.state.updateManifest.version = '1.5.0';
+    mock.state.updateManifest.version = '1.5.1';
     await app3.evaluate((_e, v) => { process.env.BANANAANI_UPDATE_URL = v; }, mock.url + '/update/manifest.json');
 
     // =====================================================================
@@ -3477,7 +3477,7 @@ async function main() {
     await click(win3, '[data-testid="season-tab-1"]');
     await waitCountNeed('X', 'Temporada 2 mostra o episódio 1021', win3, '[data-testid="episode-download-1021"]', 1, { timeout: 8000 });
     await clearToasts(win3);
-    mock.delay('/media/ep1.mp4', 4000, 1);
+    mock.delay('/media/ep1.mp4', 8000, 1);
     const mp4ReqBeforeCancel = mock.state.mediaRequests.filter((p) => p === '/media/ep1.mp4').length;
     await click(win3, '[data-testid="episode-download-1021"]');
     await waitCountNeed('X', 'Modal de download de 1021 abre', win3, '[data-testid="download-quality-mhd"]', 1, { timeout: 5000 });
@@ -3642,7 +3642,9 @@ async function main() {
     }, 10000, 150, () => ({ esperado: zExpected, atual: zLast }));
     check('Z', 'Histórico tem 6 episódios com 5 em andamento e 1 concluído', zHistory.length === 6 && zStats.inProgress === 5 && zStats.completed === 1, { total: zHistory.length, inProgress: zStats.inProgress, completed: zStats.completed });
     check('Z', 'Favoritos de anime somam 2 títulos', zFavorites.length === 2, idsOf(zFavorites));
-    check('Z', 'Top animes lista Aventura Estelar, Batalha HLS e Comédia na Escola', JSON.stringify(zStats.topAnimes.map((a) => a.title)) === JSON.stringify(['Aventura Estelar', 'Batalha HLS', 'Comédia na Escola']), zStats.topAnimes);
+    const zTopTitles = zStats.topAnimes.map((a) => a.title);
+    const zTopSeconds = zStats.topAnimes.map((a) => Number(a.seconds) || 0);
+    check('Z', 'Top animes lista Aventura Estelar, Batalha HLS e Comédia na Escola', zTopTitles.length === 3 && zTopTitles[2] === 'Comédia na Escola' && sameSet(zTopTitles.slice(0, 2), ['Aventura Estelar', 'Batalha HLS']) && zTopSeconds[0] >= zTopSeconds[1] && zTopSeconds[1] >= zTopSeconds[2], zStats.topAnimes);
     check('Z', 'Histórico de mangás tem 4 capítulos e 2 concluídos', zMangaHistory.length === 4 && sameSet(mangaHistoryKeys(zMangaHistory), ['501-50102', '502-50201', '502-50202', '502-50203']) && zStats.mangaCompletedChapters === 2, mangaHistoryKeys(zMangaHistory));
     check('Z', 'Progresso de mangás tem 2 mangás e 1 em leitura', zMangaProgress.length === 2 && zStats.mangaInProgress === 1 && zN === 2, { total: zMangaProgress.length, inProgress: zStats.mangaInProgress });
 

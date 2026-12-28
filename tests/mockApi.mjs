@@ -169,8 +169,10 @@ export async function startMockApi() {
     failOnce: new Map(),
     delays: [],
     validToken: 'mock-token-banana-ani',
-    user: { uuid: 'user-mock-1', user_name: 'Testador', user_email: 'teste@exemplo.test', user_profile_picture: '', bio: 'Conta de teste automatizado' },
-    updateManifest: { version: '1.5.0', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' },
+    validAccessToken: 'mock-access-token-banana-ani',
+    issuedRefreshTokens: new Set(),
+    user: { uuid: '11111111-1111-4111-8111-111111111111', user_name: 'Testador', user_email: 'teste@exemplo.test', user_profile_picture: '', bio: 'Conta de teste automatizado' },
+    updateManifest: { version: '1.5.1', url: 'https://example.test/bananaani/download', notes: 'Correções e melhorias de teste.' },
   };
   let base = '';
 
@@ -277,6 +279,22 @@ export async function startMockApi() {
     }
 
     // Autenticação -----------------------------------------------------------
+    const isCanonicalRefreshToken = (value) =>
+      typeof value === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
+    const authV3Error = (status, code, message) =>
+      json(res, status, { status: false, server_time: new Date().toISOString(), error: { code, message } });
+    const authV3Success = (refreshToken, status = 200) => {
+      if (isCanonicalRefreshToken(refreshToken)) state.issuedRefreshTokens.add(refreshToken);
+      return json(res, status, {
+        status: true,
+        access_token: state.validAccessToken,
+        expires_in: 3600,
+        session_id: '22222222-2222-4222-8222-222222222222',
+        account: { ...state.user },
+      });
+    };
+
+    // Endpoints legados (compatibilidade com sessões antigas e com /tokenlogin/).
     if (p === '/login' && method === 'POST') {
       if (body.email === state.user.user_email && body.password === 'senha123' && body.verification === 'captcha-ok') {
         return json(res, 200, { status_code: 4, token: state.validToken, uuid: state.user.uuid, user_name: state.user.user_name, user_email: state.user.user_email, user_profile_picture: state.user.user_profile_picture, bio: state.user.bio, user_isbanned: 0 });
@@ -291,6 +309,43 @@ export async function startMockApi() {
     if (p === '/tokenlogin' && method === 'POST') {
       if (body.token === state.validToken) return json(res, 200, { status_code: 4, ...state.user });
       return json(res, 200, { status_code: 3, message: 'Invalid token.' });
+    }
+
+    // API v3 (app oficial): /v3/auth/<operation>
+    if (p === '/v3/auth/login' && method === 'POST') {
+      if (!isCanonicalRefreshToken(body.refresh_token)) return authV3Error(401, 'invalid_refresh_token', 'Invalid refresh token.');
+      if (body.verification !== 'captcha-ok') return authV3Error(422, 'captcha_failed', 'hCaptcha validation failed.');
+      if (body.email !== state.user.user_email || body.password !== 'senha123') {
+        return authV3Error(401, 'invalid_credentials', 'Invalid email or password.');
+      }
+      return authV3Success(body.refresh_token);
+    }
+    if (p === '/v3/auth/register' && method === 'POST') {
+      if (!isCanonicalRefreshToken(body.refresh_token)) return authV3Error(401, 'invalid_refresh_token', 'Invalid refresh token.');
+      if (body.verification !== 'captcha-ok') return authV3Error(422, 'captcha_failed', 'hCaptcha validation failed.');
+      if (body.email === 'existente@exemplo.test') return authV3Error(409, 'account_exists', 'Account already exists.');
+      state.user = {
+        ...state.user,
+        user_name: body.username || state.user.user_name,
+        user_email: body.email || state.user.user_email,
+      };
+      return authV3Success(body.refresh_token, 201);
+    }
+    if (p === '/v3/auth/session' && method === 'GET') {
+      if (req.headers.authorization !== `Bearer ${state.validAccessToken}`) {
+        return authV3Error(401, 'invalid_access_token', 'Invalid access token.');
+      }
+      return json(res, 200, { status: true, account: { ...state.user } });
+    }
+    if (p === '/v3/auth/refresh' && method === 'POST') {
+      if (!isCanonicalRefreshToken(body.refresh_token) || !state.issuedRefreshTokens.has(body.refresh_token)) {
+        return authV3Error(401, 'invalid_refresh_token', 'Invalid refresh token.');
+      }
+      return json(res, 200, { status: true, access_token: state.validAccessToken, expires_in: 3600 });
+    }
+    if (p === '/v3/auth/logout' && method === 'POST') {
+      if (typeof body.refresh_token === 'string') state.issuedRefreshTokens.delete(body.refresh_token);
+      return json(res, 200, { status: true });
     }
 
     // Categorias / catálogo ---------------------------------------------------
@@ -343,7 +398,7 @@ export async function startMockApi() {
     }
     const mChapters = /^\/manga\/chapters\/query\/([^/]+)$/.exec(p);
     if (mChapters && method === 'GET') {
-      if (req.headers.authorization !== `Bearer ${state.validToken}`) {
+      if (req.headers.authorization !== `Bearer ${state.validToken}` && req.headers.authorization !== `Bearer ${state.validAccessToken}`) {
         return json(res, 403, { status: false, message: 'authentication failed', status_code: 403 });
       }
       const list = MANGA_CHAPTERS[mChapters[1]];
@@ -352,7 +407,7 @@ export async function startMockApi() {
     }
     const mPages = /^\/manga\/pages\/query\/([^/]+)$/.exec(p);
     if (mPages && method === 'GET') {
-      if (req.headers.authorization !== `Bearer ${state.validToken}`) {
+      if (req.headers.authorization !== `Bearer ${state.validToken}` && req.headers.authorization !== `Bearer ${state.validAccessToken}`) {
         return json(res, 403, { status: false, message: 'authentication failed', status_code: 403 });
       }
       const chapterId = mPages[1];
